@@ -126,6 +126,28 @@ async function nextQuestion() {
   state.locked = false;
 }
 
+/* 情景句气泡：按自身实测宽高 + UI 安全区定位，避免被 HUD 压住或跑出屏幕 */
+function placeBubble() {
+  const el = $('bubble');
+  if (!el || el.classList.contains('hidden')) return;
+  const vw = window.innerWidth;
+  const w = el.offsetWidth, h = el.offsetHeight;
+  if (!w || !h) return;
+  const S = stage.safeArea();
+  const pad = 12;
+  const head = stage.owlHeadScreen();
+  const anchorX = head ? head.x : vw - 140;
+  const wantLeft = anchorX - w / 2;
+  const wantTop = head ? head.y - h - 14 : S.top;
+  const left = Math.min(Math.max(pad, vw - pad - w), Math.max(pad, wantLeft));
+  const top = Math.min(Math.max(S.top, S.bottom - h), Math.max(S.top, wantTop));
+  el.style.left = `${Math.round(left)}px`;
+  el.style.top = `${Math.round(top)}px`;
+  el.style.setProperty('--tail-x', `${Math.round(Math.min(w - 18, Math.max(18, anchorX - left)))}px`);
+  // 被安全区夹住、不再指向猫头鹰时收掉小尾巴，免得指错位置
+  el.classList.toggle('docked', !head || Math.abs(wantLeft - left) > 6 || Math.abs(wantTop - top) > 6);
+}
+
 function setBubble(q, highlight) {
   if (!q.context) { hide('bubble'); return; }
   let html = escapeHtml(q.context);
@@ -137,6 +159,7 @@ function setBubble(q, highlight) {
   }
   $('bubble-text').innerHTML = html;
   show('bubble');
+  placeBubble();
 }
 
 async function choose(idx) {
@@ -355,14 +378,7 @@ async function boot() {
     chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
     save();
   };
-  stage.onFrame = () => {
-    const b = $('bubble');
-    if (b.classList.contains('hidden')) return;
-    const p = stage.owlHeadScreen();
-    if (!p) return;
-    b.style.left = `${Math.min(window.innerWidth - 120, Math.max(120, p.x))}px`;
-    b.style.top = `${Math.max(90, p.y)}px`;
-  };
+  stage.onFrame = placeBubble;
   bindInput();
   stage.setWorld(state.worldIdx);
   setTimeout(() => $('loading').classList.add('gone'), 200);

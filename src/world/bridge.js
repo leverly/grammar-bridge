@@ -245,15 +245,22 @@ export class Bridge {
     const gapCenter = this.gaps.reduce((s, g) => s + g.x, 0) / this.gaps.length;
     const center = THREE.MathUtils.clamp(gapCenter, this.x0 + 3, this.x1 - 3);
     const ws = this.options.map((o) => o.w);
-    const total = ws.reduce((a, b) => a + b, 0) + 0.5 * 3;
-    const rows = total > 15 ? [[0, 1], [2, 3]] : [[0, 1, 2, 3]];
+    const total = ws.reduce((a, b) => a + b, 0) + 0.5 * (ws.length - 1);
+    // 竖屏一行放一个选项，用足竖直空间；否则宽选项拆两行
+    const portrait = window.innerWidth < window.innerHeight * 1.1;
+    const rows = portrait && ws.length > 2
+      ? ws.map((_, i) => [i])
+      : total > 15 ? [[0, 1], [2, 3]] : [ws.map((_, i) => i)];
     this.optionRows = rows.length;
+    const stacked = rows.length > 2;
+    const pitch = stacked ? 1.12 : 1.35;
+    const top = stacked ? -2.3 : -2.75;
     rows.forEach((row, ri) => {
       const rw = row.reduce((s, i) => s + ws[i], 0) + 0.5 * (row.length - 1);
       let x = (rows.length === 1 ? center : Math.max(center, this.x0 + rw / 2)) - rw / 2;
       row.forEach((i) => {
         const o = this.options[i];
-        o.home.set(x + o.w / 2, -2.75 - ri * 1.35, 2.6);
+        o.home.set(x + o.w / 2, top - ri * pitch, 2.6);
         o.group.position.copy(o.home);
         x += o.w + 0.5;
       });
@@ -262,12 +269,21 @@ export class Bridge {
     this.optionCenter = center;
   }
 
-  /** 镜头构图用的包围盒 */
+  /** 镜头构图用的包围盒：按真实词块/缺口语木块与选项块的外沿计算 */
   frameBox() {
-    const minX = Math.min(this.x0 - 1.2, this.optionCenter - this.optionSpan / 2 - 0.6);
-    const maxX = Math.max(this.x1 + 1.2, this.optionCenter + this.optionSpan / 2 + 0.6);
-    const minY = this.optionRows > 1 ? -4.6 : -3.3;
-    return { minX, maxX, minY, maxY: 2.2 };
+    let minX = this.x0 - 1.4, maxX = this.x1 + 1.4;
+    let minY = -BLOCK_H / 2 - 0.2, maxY = 1.95;
+    this.tokens.forEach((t) => {
+      minX = Math.min(minX, t.x - t.w / 2);
+      maxX = Math.max(maxX, t.x + t.w / 2);
+    });
+    this.options.forEach((o) => {
+      minX = Math.min(minX, o.home.x - o.w / 2 - 0.1);
+      maxX = Math.max(maxX, o.home.x + o.w / 2 + 0.1);
+      minY = Math.min(minY, o.home.y - 0.55);
+      maxY = Math.max(maxY, o.home.y + 0.55);
+    });
+    return { minX, maxX, minY, maxY };
   }
 
   /** 桥面木块逐个从天而降 */

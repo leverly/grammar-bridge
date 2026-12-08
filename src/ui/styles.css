@@ -36,11 +36,12 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .combo.pop { animation: pop .35s; }
 @keyframes pop { 40% { transform: scale(1.18); } }
 
-/* 气泡 */
-.bubble { position: fixed; z-index: 4; transform: translate(-50%, -100%); max-width: min(46vw, 460px); background: #fff; border-radius: 18px; padding: 10px 16px; box-shadow: 0 8px 24px rgba(40,30,80,.18); font-family: var(--en); font-size: 20px; line-height: 1.25; color: #3b2a66; pointer-events: none; animation: bubbleIn .4s cubic-bezier(.2,.9,.3,1.3); }
-.bubble::after { content: ""; position: absolute; left: 50%; bottom: -10px; width: 20px; height: 20px; background: #fff; transform: translateX(-50%) rotate(45deg); border-radius: 3px; }
+/* 气泡：左上角定位（尺寸完全可控），位置由 main.js 按实测宽高 + UI 安全区计算 */
+.bubble { position: fixed; z-index: 6; max-width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 260px); overflow: auto; background: #fff; border-radius: 18px; padding: 10px 16px; box-shadow: 0 8px 24px rgba(40,30,80,.18); font-family: var(--en); font-size: 20px; line-height: 1.28; color: #3b2a66; pointer-events: none; animation: bubbleIn .4s cubic-bezier(.2,.9,.3,1.3); word-break: break-word; }
+.bubble::after { content: ""; position: absolute; left: var(--tail-x, 50%); bottom: -9px; width: 18px; height: 18px; background: #fff; transform: translateX(-50%) rotate(45deg); border-radius: 3px; }
+.bubble.docked::after { display: none; }
 .bubble mark { background: #ffe1b8; color: #c25700; border-radius: 6px; padding: 0 3px; }
-@keyframes bubbleIn { from { opacity: 0; transform: translate(-50%, -80%) scale(.8); } }
+@keyframes bubbleIn { from { opacity: 0; transform: translateY(10px) scale(.86); } }
 
 /* 讲解卡 */
 .coach { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; width: min(860px, calc(100vw - 28px)); background: var(--cream); border-radius: 20px; box-shadow: var(--shadow); padding: 10px 12px; }

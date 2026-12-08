@@ -3,7 +3,7 @@ import { Renderer } from './renderer.js';
 import { THEMES } from './themes.js';
 import { Environment, buildIsland } from './environment.js';
 import { Hero } from './hero.js';
-import { Bridge, BLOCK_H } from './bridge.js';
+import { Bridge, BLOCK_H, BLOCK_D } from './bridge.js';
 import { Fx } from './fx.js';
 
 const damp = THREE.MathUtils.damp;
@@ -80,6 +80,7 @@ export class Stage {
     this.clueArcs = [];
     this.raycaster = new THREE.Raycaster();
     this.ndc = new THREE.Vector2();
+    this.probe = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
     this.clock = new THREE.Clock();
     this.owlHop = 0;
     this.onFrame = null;
@@ -312,6 +313,90 @@ export class Stage {
     });
   }
 
+  /** UI 安全区（像素）：HUD 下沿到讲解卡上沿之间的可用区 */
+  safeArea() {
+    const vh = window.innerHeight;
+    const hud = document.getElementById('hud');
+    const coach = document.getElementById('coach');
+    const hudBottom = hud && !hud.classList.contains('hidden') ? hud.getBoundingClientRect().bottom : 0;
+    const coachTop = coach && !coach.classList.contains('hidden') ? coach.getBoundingClientRect().top : vh;
+    const top = Math.max(96, hudBottom + 10);
+    const bottom = Math.min(vh - 12, Math.max(top + 140, coachTop - 12));
+    return { top, bottom };
+  }
+
+  /**
+   * 取景距离：把题干词块、桥柱和选项块的真实外沿投影到屏幕，
+   * 逐次放大距离直到所有点落进安全区（透视会把靠近相机的选项放大，平面包围盒不够用）。
+   */
+  _fitFrame() {
+    const b = this.bridge;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const S = this.safeArea();
+    const key = `${vw}|${vh}|${Math.round(S.top)}|${Math.round(S.bottom)}`;
+    if (this._fitCache && this._fitKey === key && this._fitBridge === b) return this._fitCache;
+    const cam = this.camera;
+    const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    const box = b.frameBox();
+    const cx = (box.minX + box.maxX) / 2;
+    const cy = (box.minY + box.maxY) / 2;
+    const bandCenter = (S.top + S.bottom) / 2;
+
+    // 必须完整入画的采样点（词块正反面 + 桥柱顶 + 选项块外沿，选项在 z=2.6 更靠近相机）
+    const pts = [];
+    const add = (x, y, z) => pts.push(new THREE.Vector3(x, y, z));
+    b.tokens.forEach((t) => {
+      add(t.x - t.w / 2, 0.02, BLOCK_D / 2 + 0.05);
+      add(t.x + t.w / 2, -BLOCK_H - 0.05, BLOCK_D / 2 + 0.05);
+    });
+    [b.x0 - 0.5, b.x1 + 0.5].forEach((x) => add(x, 1.9, 0));
+    b.options.forEach((o) => {
+      const hw = o.w / 2 + 0.1, hh = 0.56;
+      add(o.home.x - hw, o.home.y + hh, 3.0);
+      add(o.home.x + hw, o.home.y - hh, 3.0);
+    });
+
+    const padX = 20;
+    const limitX = 1 - 2 * padX / vw;
+    const yHi = 1 - 2 * S.top / vh;
+    const yLo = 1 - 2 * S.bottom / vh;
+
+    let D = Math.max(12, (box.maxY - box.minY) / 2 / tanV);
+    const probe = this.probe;
+    probe.fov = cam.fov;
+    probe.aspect = cam.aspect;
+    probe.near = cam.near;
+    probe.far = cam.far;
+    const v = new THREE.Vector3();
+    for (let iter = 0; iter < 5; iter++) {
+      const shift = (vh / 2 - bandCenter) * (2 * tanV * D) / vh;
+      probe.position.set(cx, cy + D * 0.2 - shift, 1 + D);
+      probe.lookAt(cx, cy - 0.15 - shift, 1);
+      probe.updateProjectionMatrix();
+      probe.updateMatrixWorld(true);
+      let ratio = 1;
+      for (const p of pts) {
+        v.copy(p).project(probe);
+        if (v.z > 1 || v.z < -1) { ratio = Math.max(ratio, 1.5); continue; }
+        const ax = Math.abs(v.x) / limitX;
+        const ay = v.y > 0 ? v.y / yHi : -v.y / -yLo;
+        ratio = Math.max(ratio, ax, ay);
+      }
+      if (ratio <= 1.004) break;
+      D *= Math.min(ratio, 1.7);
+    }
+    const shift = (vh / 2 - bandCenter) * (2 * tanV * D) / vh;
+    const fit = {
+      pos: new THREE.Vector3(cx, cy + D * 0.2 - shift, 1 + D),
+      look: new THREE.Vector3(cx, cy - 0.15 - shift, 1),
+      D,
+    };
+    this._fitCache = fit;
+    this._fitKey = key;
+    this._fitBridge = b;
+    return fit;
+  }
+
   _snapCamera() {
     this._cameraTarget(this.camPos, this.camLook);
     this.camera.position.copy(this.camPos);
@@ -319,18 +404,13 @@ export class Stage {
   }
 
   _cameraTarget(pos, look) {
-    const aspect = this.camera.aspect;
-    const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     if (this.camMode === 'frame' && this.bridge) {
-      const f = this.bridge.frameBox();
-      const minX = Math.min(f.minX, this.heroX - 1.2);
-      const maxX = f.maxX;
-      const cx = (minX + maxX) / 2, cy = (f.minY + f.maxY) / 2;
-      const W = maxX - minX, H = f.maxY - f.minY;
-      const D = Math.max(11, (H / 2 / tanV) * 1.18, (W / 2 / (tanV * aspect)) * 1.04);
-      pos.set(cx, cy + D * 0.2, 1.0 + D);
-      look.set(cx, cy - 0.15, 1.0);
+      const f = this._fitFrame();
+      pos.copy(f.pos);
+      look.copy(f.look);
     } else {
+      const aspect = this.camera.aspect;
+      const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const D = Math.max(12.5, (8 / (tanV * aspect)) * 1.0);
       const ahead = 2.8;
       pos.set(this.heroX + ahead, 2.4 + D * 0.12, D);
