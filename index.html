@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>语法断桥 · Grammar Bridge</title>
+<link rel="preload" href="./fonts/baloo2-800.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="./src/ui/styles.css" />
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+
+<!-- HUD -->
+<header id="hud" class="hidden">
+  <div class="hud-left">
+    <button id="btn-menu" class="icon-btn" title="菜单" aria-label="菜单"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="world-chip">
+      <div id="hud-world" class="world-name">晨曦草桥</div>
+      <div class="progress"><div id="hud-bar" class="bar"></div></div>
+      <div id="hud-count" class="count">第 1 / 20 座桥</div>
+    </div>
+  </div>
+  <div class="hud-right">
+    <div id="hud-combo" class="combo hidden"><span>连击</span><b id="hud-combo-n">x2</b></div>
+    <div class="stars-chip"><svg viewBox="0 0 24 24" class="star-ico"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg><b id="hud-stars">0</b></div>
+    <button id="btn-mute" class="icon-btn" title="声音" aria-label="声音"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 8.5c1.5 1.8 1.5 5.2 0 7M18.5 6c3 3.3 3 8.7 0 12"/></svg></button>
+  </div>
+</header>
+
+<!-- 猫头鹰的对话气泡（情景句） -->
+<div id="bubble" class="bubble hidden"><div id="bubble-text"></div></div>
+
+<!-- 底部提示/讲解卡 -->
+<section id="coach" class="coach hidden">
+  <div class="coach-row">
+    <span id="coach-tag" class="tag">物主代词</span>
+    <span id="coach-msg" class="coach-msg">点选峡谷里的木块，补好断桥！</span>
+    <button id="btn-clue" class="ghost-btn">线索</button>
+    <button id="btn-speak" class="ghost-btn" title="朗读">朗读</button>
+  </div>
+  <div id="coach-explain" class="explain hidden"></div>
+</section>
+
+<!-- 标题 / 选关 -->
+<section id="title" class="overlay">
+  <div class="title-card">
+    <div class="logo">
+      <div class="logo-cn">语法断桥</div>
+      <div class="logo-en">Grammar Bridge</div>
+    </div>
+    <p class="tagline">句子就是桥，空格就是断口。选对木块，小狐狸才能过桥。</p>
+    <div id="world-grid" class="world-grid"></div>
+    <div class="title-actions">
+      <button id="btn-start" class="big-btn">开始冒险</button>
+      <button id="btn-mistakes" class="soft-btn">裂纹桥错题本 <b id="mistake-count">0</b></button>
+      <button id="btn-import" class="link-btn">导入我的题库</button>
+    </div>
+    <p class="keys">鼠标点选 / 触屏点选，或键盘 <kbd>1</kbd>–<kbd>4</kbd> · <kbd>A</kbd>–<kbd>D</kbd></p>
+  </div>
+</section>
+
+<!-- 过关 -->
+<section id="clear" class="overlay hidden">
+  <div class="modal-card">
+    <div class="modal-kicker">桥梁全部修通</div>
+    <h2 id="clear-title">晨曦草桥 通关！</h2>
+    <div class="clear-stars" id="clear-stars"></div>
+    <div class="stat-row">
+      <div class="stat"><b id="clear-acc">0%</b><span>一次修好</span></div>
+      <div class="stat"><b id="clear-combo">0</b><span>最高连击</span></div>
+      <div class="stat"><b id="clear-cracked">0</b><span>裂纹桥</span></div>
+    </div>
+    <div class="modal-actions">
+      <button id="btn-reinforce" class="soft-btn">加固本关裂纹桥</button>
+      <button id="btn-next" class="big-btn">下一关</button>
+    </div>
+  </div>
+</section>
+
+<!-- 错题本 -->
+<section id="mistakes" class="overlay hidden">
+  <div class="modal-card wide">
+    <div class="modal-head">
+      <h2>裂纹桥错题本</h2>
+      <button class="icon-btn close" data-close="mistakes" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="mistake-list" class="mistake-list"></div>
+    <div class="modal-actions">
+      <button id="btn-review" class="big-btn">重修全部裂纹桥</button>
+    </div>
+  </div>
+</section>
+
+<!-- 导入 -->
+<section id="import" class="overlay hidden">
+  <div class="modal-card wide">
+    <div class="modal-head">
+      <h2>导入题库</h2>
+      <button class="icon-btn close" data-close="import" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <p class="hint-text">每行一题：<code>句子(空格用 ___) | 选项;选项;选项;选项 | 答案 | 线索词,线索词 | 解析 | 考点</code>，也支持 JSON 数组。</p>
+    <textarea id="import-text" spellcheck="false"></textarea>
+    <p id="import-error" class="error"></p>
+    <div class="modal-actions">
+      <button id="btn-import-reset" class="soft-btn">恢复内置 100 题</button>
+      <button id="btn-import-go" class="big-btn">导入并开始</button>
+    </div>
+  </div>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+<div id="loading" class="loading"><div class="spinner"></div><span>正在搭建山谷…</span></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

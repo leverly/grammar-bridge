@@ -1,0 +1,430 @@
+import * as THREE from 'three';
+import { Renderer } from './renderer.js';
+import { THEMES } from './themes.js';
+import { Environment, buildIsland } from './environment.js';
+import { Hero } from './hero.js';
+import { Bridge, BLOCK_H } from './bridge.js';
+import { Fx } from './fx.js';
+
+const damp = THREE.MathUtils.damp;
+const ISLAND_W = 10;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** 猫头鹰老师：站在对岸，说出情景对话 */
+function buildOwl() {
+  const g = new THREE.Group();
+  const mBody = new THREE.MeshPhysicalMaterial({ color: 0x8a6bd6, roughness: 0.6, sheen: 0.7, sheenColor: new THREE.Color(0xd9ccff) });
+  const mBelly = new THREE.MeshPhysicalMaterial({ color: 0xfff0dc, roughness: 0.7, sheen: 0.5 });
+  const mWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+  const mEye = new THREE.MeshStandardMaterial({ color: 0x1b1210, roughness: 0.12 });
+  const mBeak = new THREE.MeshStandardMaterial({ color: 0xffa326, roughness: 0.4 });
+  const mStump = new THREE.MeshStandardMaterial({ color: 0x9a6a44, roughness: 0.8 });
+  const mGlass = new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 0.3, metalness: 0.4 });
+  const add = (geo, mat, x, y, z, sx = 1, sy = sx, sz = sx, parent = g) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.castShadow = true;
+    parent.add(m);
+    return m;
+  };
+  add(new THREE.CylinderGeometry(0.42, 0.5, 0.5, 18), mStump, 0, 0.25, 0);
+  const body = new THREE.Group();
+  body.position.y = 0.5;
+  g.add(body);
+  add(new THREE.SphereGeometry(0.45, 32, 24), mBody, 0, 0.45, 0, 1, 1.1, 0.95, body);
+  add(new THREE.SphereGeometry(0.33, 28, 20), mBelly, 0, 0.36, 0.17, 1, 1.05, 0.7, body);
+  for (const s of [-1, 1]) {
+    add(new THREE.SphereGeometry(0.17, 24, 18), mWhite, s * 0.17, 0.66, 0.33, 1, 1, 0.5, body);
+    add(new THREE.SphereGeometry(0.085, 16, 12), mEye, s * 0.17, 0.66, 0.41, 1, 1, 0.5, body);
+    add(new THREE.SphereGeometry(0.03, 8, 6), mWhite, s * 0.17 - 0.03, 0.7, 0.45, 1, 1, 1, body);
+    add(new THREE.TorusGeometry(0.18, 0.018, 8, 24), mGlass, s * 0.17, 0.66, 0.4, 1, 1, 1, body);
+    const tuft = add(new THREE.ConeGeometry(0.09, 0.26, 6), mBody, s * 0.27, 0.92, 0, 1, 1, 1, body);
+    tuft.rotation.z = -s * 0.5;
+    const wing = add(new THREE.SphereGeometry(0.2, 18, 14), mBody, s * 0.42, 0.36, 0, 0.45, 1, 0.8, body);
+    wing.rotation.z = s * 0.25;
+  }
+  add(new THREE.ConeGeometry(0.06, 0.14, 8), mBeak, 0, 0.55, 0.43, 1, 1, 1, body).rotation.x = Math.PI * 0.6;
+  // 学士帽
+  add(new THREE.BoxGeometry(0.5, 0.05, 0.5), mGlass, 0, 0.96, 0, 1, 1, 1, body).rotation.y = 0.3;
+  add(new THREE.CylinderGeometry(0.16, 0.18, 0.12, 12), mGlass, 0, 0.9, 0, 1, 1, 1, body);
+  g.userData.body = body;
+  return g;
+}
+
+export class Stage {
+  constructor(canvas, audio) {
+    this.audio = audio;
+    this.R = new Renderer(canvas);
+    this.scene = this.R.scene;
+    this.camera = this.R.camera;
+    this.hero = new Hero();
+    this.scene.add(this.hero.root);
+    this.fx = new Fx(this.scene);
+    this.owl = buildOwl();
+    this.scene.add(this.owl);
+    this.islands = [];
+    this.bridges = [];
+    this.bridge = null;
+    this.env = null;
+    this.themeIdx = -1;
+    this.heroX = -6;
+    this.heroTargetX = null;
+    this.heroSpeed = 0;
+    this.heroAir = 0;
+    this.camMode = 'follow';
+    this.camPos = new THREE.Vector3(0, 3, 14);
+    this.camLook = new THREE.Vector3(0, 0, 0);
+    this.shake = 0;
+    this.faceCam = 0;
+    this.clueArcs = [];
+    this.raycaster = new THREE.Raycaster();
+    this.ndc = new THREE.Vector2();
+    this.clock = new THREE.Clock();
+    this.owlHop = 0;
+    this.onFrame = null;
+    this._loop = this._loop.bind(this);
+    requestAnimationFrame(this._loop);
+  }
+
+  get theme() {
+    return THEMES[this.themeIdx];
+  }
+
+  setWorld(idx) {
+    if (this.env) this.env.dispose();
+    this.islands.forEach((i) => { this.scene.remove(i.mesh); i.mesh.userData.dispose(); });
+    this.bridges.forEach((b) => { this.scene.remove(b.group); b.dispose(); });
+    this.clearClues();
+    this.fx.clearStars();
+    this.islands = [];
+    this.bridges = [];
+    this.bridge = null;
+    this.themeIdx = idx;
+    const theme = THEMES[idx];
+    this.R.applyTheme(theme);
+    this.env = new Environment(this.scene, theme);
+    this._addIsland(-16, 0);
+    this.heroX = -5;
+    this.heroTargetX = null;
+    this.hero.setPose('idle');
+    this.owl.visible = false;
+    this.camMode = 'follow';
+    this._snapCamera();
+  }
+
+  _addIsland(x0, x1) {
+    const mesh = buildIsland(this.theme, x0, x1, Math.floor(x0 * 13 + 1000 + this.themeIdx * 77), { floating: !!this.theme.cloudSea });
+    this.scene.add(mesh);
+    this.islands.push({ mesh, x0, x1 });
+    this.islandEnd = x1;
+  }
+
+  _gc() {
+    const cutoff = this.heroX - 45;
+    this.islands = this.islands.filter((i) => {
+      if (i.x1 < cutoff) { this.scene.remove(i.mesh); i.mesh.userData.dispose(); return false; }
+      return true;
+    });
+    this.bridges = this.bridges.filter((b) => {
+      if (b !== this.bridge && b.x1 < cutoff) { this.scene.remove(b.group); b.dispose(); return false; }
+      return true;
+    });
+  }
+
+  /** 搭好下一座断桥，角色走到缺口前。选项出现时 resolve。 */
+  async presentQuestion(q) {
+    this._gc();
+    this.clearClues();
+    const bridge = new Bridge(this.theme, q, this.islandEnd);
+    this.scene.add(bridge.group);
+    this.bridges.push(bridge);
+    this.bridge = bridge;
+    this._addIsland(bridge.x1, bridge.x1 + ISLAND_W);
+    // 猫头鹰站到对岸
+    this.owl.visible = true;
+    this.owl.position.set(bridge.x1 + 1.5, 0, -1.2);
+    this.owl.rotation.y = -0.5;
+    // 收集星星：缺口上方 + 桥尾
+    this.fx.clearStars();
+    bridge.gaps.forEach((g) => this.fx.spawnStar(new THREE.Vector3(g.x, 1.35, 0)));
+    this.fx.spawnStar(new THREE.Vector3(bridge.x1 - 0.8, 1.35, 0));
+    if (bridge.length > 9) this.fx.spawnStar(new THREE.Vector3((bridge.x0 + bridge.x1) / 2 + 1.5, 1.35, 0));
+
+    this.camMode = 'follow';
+    const stand = bridge.standX();
+    const walk = this._walkTo(stand);
+    await wait(300);
+    const asmMs = bridge.assemble((i, p) => {
+      this.audio?.play('blockDrop', { index: i });
+      this.fx.dust(new THREE.Vector3(bridge.group.position.x + p.x, p.y - BLOCK_H / 2, 0), 3);
+    });
+    this.camMode = 'frame';
+    await Promise.all([walk, wait(asmMs)]);
+    this.hero.setPose('think');
+    this.faceCam = 1;
+    return bridge;
+  }
+
+  _walkTo(x, speed = 3.4) {
+    this.heroTargetX = x;
+    this.heroWalkSpeed = speed;
+    this.hero.setPose('run');
+    this.faceCam = 0;
+    return new Promise((resolve) => (this._walkDone = resolve));
+  }
+
+  /** 玩家选了一个选项 */
+  async answer(idx, correct, combo = 1) {
+    const b = this.bridge;
+    if (!b) return;
+    this.clearClues();
+    this.audio?.play('whoosh');
+    const fills = await b.flyOption(idx, correct, this.fx);
+    if (correct) {
+      this.audio?.play('snap', { combo });
+      this.shake = 0.35;
+      b.gaps.forEach((g, gi) => {
+        const p = b.gapPos(gi);
+        this.fx.ring(new THREE.Vector3(p.x, p.y, 1.0), 0xffe27a, 2.8);
+        this.fx.sparkle(new THREE.Vector3(p.x, p.y + 0.3, 1.0), 0xffe27a, 22, 5);
+        this.fx.dust(new THREE.Vector3(p.x, p.y - BLOCK_H / 2, 0), 6);
+      });
+      this.R.grade.uniforms.uFlash.value = 0.18;
+      b.dropRemainingOptions(this.fx);
+      setTimeout(() => this.audio?.play('splash'), 900);
+      this.hero.setPose('cheer');
+      this.heroAir = 0;
+      this._jump(1.0);
+      this.audio?.play('chime');
+      this.owlHop = 1;
+      const waveMs = b.lightWave();
+      this.audio?.speak(this.sentenceText(b.q, idx));
+      await wait(Math.max(1100, waveMs * 0.75));
+      await this._crossBridge(b);
+      return true;
+    }
+    this.audio?.play('crack');
+    await b.breakFill(fills, this.fx);
+    this.shake = 0.25;
+    setTimeout(() => this.audio?.play('splash'), 650);
+    b.disableOption(idx);
+    this.hero.setPose('flinch');
+    this.audio?.play('wrong');
+    await wait(500);
+    this.revealClues();
+    this.hero.setPose('think');
+    return false;
+  }
+
+  sentenceText(q, idx) {
+    const segs = q.segments && q.segments.length ? q.segments : [q.before || '', q.after || ''];
+    const parts = segs.length > 2 ? q.options[idx].split(/\s*[;；]\s*/) : [q.options[idx]];
+    let s = '';
+    segs.forEach((seg, i) => {
+      s += ` ${seg}`;
+      if (i < segs.length - 1) s += ` ${parts[i] ?? parts[0]}`;
+    });
+    const ctx = q.context ? `${q.context} ` : '';
+    return (ctx + s).replace(/[—–]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  async _crossBridge(b) {
+    this.camMode = 'follow';
+    this.hero.setPose('run');
+    this.faceCam = 0;
+    // 逐块蹦过去（读句节奏），然后跑上对岸
+    const steps = b.stepPoints().filter((x) => x > this.heroX + 0.2);
+    for (const x of steps) {
+      await this._hop(x, 0.24);
+    }
+    await this._walkTo(b.x1 + 3.2, 4.2);
+    this.hero.setPose('idle');
+  }
+
+  _jump(power) {
+    this.heroVy = 5.2 * power;
+    this.heroAirborne = true;
+  }
+
+  _hop(x, dur) {
+    return new Promise((resolve) => {
+      this.hopAnim = { from: this.heroX, to: x, t: 0, dur, resolve };
+      this.hero.setPose('run');
+      this.audio?.play('step');
+    });
+  }
+
+  revealClues() {
+    const b = this.bridge;
+    if (!b) return;
+    b.highlightClues(true);
+    const gp = b.gapPos(0);
+    const to = new THREE.Vector3(gp.x, 0.05, 0.95);
+    b.clueBlocks().forEach((cb) => {
+      const from = new THREE.Vector3(b.group.position.x + cb.token.x, 0.05, 0.95);
+      if (Math.abs(from.x - to.x) < 0.3) return;
+      this.clueArcs.push(this.fx.clueArc(from, to));
+    });
+  }
+
+  clearClues() {
+    this.clueArcs.forEach((a) => a.remove());
+    this.clueArcs = [];
+    this.bridges.forEach((b) => b.highlightClues(false));
+    this.bridges.forEach((b) => b.blocks.forEach((bl) => bl.setGlow(0)));
+  }
+
+  celebrate() {
+    this.fx.confetti(new THREE.Vector3(this.camLook.x, 0, 2));
+    this.hero.setPose('cheer');
+    this.faceCam = 1;
+    this._jump(1.2);
+  }
+
+  pick(clientX, clientY) {
+    if (!this.bridge) return -1;
+    this.ndc.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    return this.bridge.pickOption(this.raycaster);
+  }
+
+  hover(idx) {
+    this.bridge?.setHover(idx);
+  }
+
+  project(v) {
+    const p = v.clone().project(this.camera);
+    return { x: (p.x * 0.5 + 0.5) * window.innerWidth, y: (-p.y * 0.5 + 0.5) * window.innerHeight, visible: p.z < 1 };
+  }
+
+  owlHeadScreen() {
+    if (!this.owl.visible) return null;
+    return this.project(new THREE.Vector3(this.owl.position.x, 2.0, this.owl.position.z));
+  }
+
+  optionScreenRects() {
+    if (!this.bridge) return [];
+    return this.bridge.options.map((o) => {
+      const p = new THREE.Vector3();
+      o.group.getWorldPosition(p);
+      return this.project(p);
+    });
+  }
+
+  _snapCamera() {
+    this._cameraTarget(this.camPos, this.camLook);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  _cameraTarget(pos, look) {
+    const aspect = this.camera.aspect;
+    const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    if (this.camMode === 'frame' && this.bridge) {
+      const f = this.bridge.frameBox();
+      const minX = Math.min(f.minX, this.heroX - 1.2);
+      const maxX = f.maxX;
+      const cx = (minX + maxX) / 2, cy = (f.minY + f.maxY) / 2;
+      const W = maxX - minX, H = f.maxY - f.minY;
+      const D = Math.max(11, (H / 2 / tanV) * 1.18, (W / 2 / (tanV * aspect)) * 1.04);
+      pos.set(cx, cy + D * 0.2, 1.0 + D);
+      look.set(cx, cy - 0.15, 1.0);
+    } else {
+      const D = Math.max(12.5, (8 / (tanV * aspect)) * 1.0);
+      const ahead = 2.8;
+      pos.set(this.heroX + ahead, 2.4 + D * 0.12, D);
+      look.set(this.heroX + ahead, 0.0, 0);
+    }
+  }
+
+  _loop() {
+    requestAnimationFrame(this._loop);
+    const dt = Math.min(this.clock.getDelta(), 1 / 20);
+    this.update(dt);
+  }
+
+  update(dt) {
+    if (!this.env) return;
+    // 角色移动
+    let speed = 0;
+    if (this.hopAnim) {
+      const h = this.hopAnim;
+      h.t += dt;
+      const k = Math.min(1, h.t / h.dur);
+      this.heroX = h.from + (h.to - h.from) * k;
+      this.heroAir = Math.sin(k * Math.PI) * 0.42;
+      speed = 2.4;
+      if (k >= 1) {
+        this.hopAnim = null;
+        this.heroAir = 0;
+        this.hero.land(0.6);
+        h.resolve();
+      }
+    } else if (this.heroTargetX !== null) {
+      const dx = this.heroTargetX - this.heroX;
+      const step = Math.sign(dx) * Math.min(Math.abs(dx), this.heroWalkSpeed * dt);
+      this.heroX += step;
+      speed = this.heroWalkSpeed;
+      if (Math.abs(this.heroTargetX - this.heroX) < 0.01) {
+        this.heroTargetX = null;
+        this.hero.setPose('idle');
+        this._walkDone && this._walkDone();
+        this._walkDone = null;
+      }
+      this._stepT = (this._stepT || 0) + dt;
+      if (this._stepT > 0.26) { this._stepT = 0; this.audio?.play('step'); }
+    }
+    if (this.heroAirborne) {
+      this.heroVy -= 16 * dt;
+      this.heroAir += this.heroVy * dt;
+      if (this.heroAir <= 0) {
+        this.heroAir = 0;
+        this.heroAirborne = false;
+        this.hero.land(1);
+        this.audio?.play('land');
+      }
+    }
+    this.hero.root.position.set(this.heroX, 0, 0.1);
+    this.hero.update(dt, { speed, airY: this.heroAir, faceCam: this.faceCam });
+
+    // 星星收集
+    for (const st of this.fx.stars) {
+      if (!st.collected && Math.abs(st.mesh.position.x - this.heroX) < 0.45 && this.camMode === 'follow') {
+        this.fx.collectStar(st);
+        this.audio?.play('coin', { index: this._coinIdx = ((this._coinIdx || 0) + 1) % 8 });
+        this.onStar && this.onStar();
+      }
+    }
+
+    // 猫头鹰
+    this.owlHop = Math.max(0, this.owlHop - dt * 1.4);
+    const ob = this.owl.userData.body;
+    ob.position.y = 0.5 + Math.abs(Math.sin(this.owlHop * Math.PI * 3)) * 0.35 * this.owlHop;
+    ob.rotation.z = Math.sin(performance.now() / 700) * 0.06;
+
+    this.bridges.forEach((b) => b.update(dt, this.camera));
+    this.fx.update(dt);
+
+    // 镜头
+    const tp = new THREE.Vector3(), tl = new THREE.Vector3();
+    this._cameraTarget(tp, tl);
+    const lam = this.camMode === 'frame' ? 2.2 : 3.0;
+    this.camPos.x = damp(this.camPos.x, tp.x, lam, dt);
+    this.camPos.y = damp(this.camPos.y, tp.y, lam, dt);
+    this.camPos.z = damp(this.camPos.z, tp.z, lam, dt);
+    this.camLook.x = damp(this.camLook.x, tl.x, lam, dt);
+    this.camLook.y = damp(this.camLook.y, tl.y, lam, dt);
+    this.camLook.z = damp(this.camLook.z, tl.z, lam, dt);
+    this.shake = Math.max(0, this.shake - dt * 1.6);
+    const sh = this.shake * this.shake * 0.5;
+    this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * sh, this.camPos.y + (Math.random() - 0.5) * sh, this.camPos.z);
+    this.camera.lookAt(this.camLook);
+    this.R.grade.uniforms.uFlash.value = Math.max(0, this.R.grade.uniforms.uFlash.value - dt * 0.8);
+
+    this.R.follow(new THREE.Vector3(this.camLook.x, 0, 0));
+    this.env.update(dt, this.camera);
+    this.R.render(dt);
+    this.onFrame && this.onFrame(dt);
+  }
+}

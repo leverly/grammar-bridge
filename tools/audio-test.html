@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grammar Bridge Audio Test</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #24324a; background: #fffaf0; }
+    body { max-width: 860px; margin: 32px auto; padding: 0 20px; }
+    h1, h2 { color: #395d9a; }
+    button { margin: 4px; padding: 8px 12px; border: 0; border-radius: 10px; background: #73c8b4; color: #173d45; font: inherit; cursor: pointer; }
+    button:hover { background: #91decb; }
+    #results { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; border-radius: 12px; background: #fff; min-height: 100px; }
+    #live { padding: 14px; border-radius: 12px; background: #e9f6ff; }
+  </style>
+</head>
+<body>
+  <h1>Procedural game audio</h1>
+  <p>Offline rendering checks every one-shot and an eight-second loop of each music theme.</p>
+  <h2>Live listening</h2>
+  <section id="live">
+    <button id="unlock">Unlock audio</button>
+    <button data-theme="0">Spring morning</button>
+    <button data-theme="1">Seaside</button>
+    <button data-theme="2">Autumn sunset</button>
+    <button data-theme="3">Starry night</button>
+    <button data-theme="4">Cloud rainbow</button>
+    <button id="stop">Stop music</button>
+    <div id="sounds"></div>
+    <p id="live-status">Tap Unlock audio, then choose a theme or sound.</p>
+  </section>
+  <h2>Offline measurements</h2>
+  <pre id="results">Rendering…</pre>
+  <script type="module">
+    import { AudioEngine, SOUND_DURATIONS, SOUND_NAMES, renderSound, scheduleMusic } from '../src/audio/audio.js';
+
+    const results = document.querySelector('#results');
+    const measurements = [];
+    const errors = [];
+    const sampleRate = 44100;
+
+    window.addEventListener('error', (event) => errors.push(event.message || 'window error'));
+    window.addEventListener('unhandledrejection', (event) => errors.push(String(event.reason)));
+
+    function measure(buffer) {
+      let peak = 0;
+      let sumSquares = 0;
+      let count = 0;
+      for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+        const samples = buffer.getChannelData(channel);
+        for (let i = 0; i < samples.length; i += 1) {
+          const value = samples[i];
+          peak = Math.max(peak, Math.abs(value));
+          sumSquares += value * value;
+          count += 1;
+        }
+      }
+      return { peak: Number(peak.toFixed(6)), rms: Number(Math.sqrt(sumSquares / count).toFixed(6)) };
+    }
+
+    async function renderOneShot(name) {
+      const duration = SOUND_DURATIONS[name];
+      const ctx = new OfflineAudioContext(1, Math.ceil(sampleRate * duration), sampleRate);
+      renderSound(ctx, ctx.destination, name);
+      const buffer = await ctx.startRendering();
+      return { name, duration, ...measure(buffer) };
+    }
+
+    async function renderTheme(themeIdx) {
+      const duration = 8;
+      const ctx = new OfflineAudioContext(1, sampleRate * duration, sampleRate);
+      scheduleMusic(ctx, ctx.destination, themeIdx, 0, duration);
+      const buffer = await ctx.startRendering();
+      return { name: `music:${themeIdx}`, duration, ...measure(buffer) };
+    }
+
+    async function runMeasurements() {
+      for (const name of SOUND_NAMES) {
+        const result = await renderOneShot(name);
+        measurements.push(result);
+        console.log(JSON.stringify(result));
+      }
+      for (let theme = 0; theme < 5; theme += 1) {
+        const result = await renderTheme(theme);
+        measurements.push(result);
+        console.log(JSON.stringify(result));
+      }
+      const failed = measurements.filter((item) => item.rms <= 0.005 || item.peak >= 0.95);
+      const status = errors.length || failed.length ? 'FAIL' : 'PASS';
+      const lines = [
+        `STATUS ${status}`,
+        ...measurements.map((item) => JSON.stringify(item)),
+        ...(failed.length ? [`Threshold failures: ${failed.map((item) => item.name).join(', ')}`] : []),
+        ...(errors.length ? [`Exceptions: ${errors.join(' | ')}`] : []),
+      ];
+      results.textContent = lines.join('\n');
+      document.documentElement.dataset.audioTest = status.toLowerCase();
+    }
+
+    const engine = new AudioEngine();
+    document.querySelector('#unlock').addEventListener('click', async () => {
+      await engine.unlock();
+      engine.startMusic(0);
+      document.querySelector('#live-status').textContent = 'Audio unlocked. Pick a theme or sound.';
+    });
+    document.querySelectorAll('[data-theme]').forEach((button) => {
+      button.addEventListener('click', () => engine.startMusic(Number(button.dataset.theme)));
+    });
+    document.querySelector('#stop').addEventListener('click', () => engine.stopMusic());
+    const sounds = document.querySelector('#sounds');
+    SOUND_NAMES.forEach((name) => {
+      const button = document.createElement('button');
+      button.textContent = name;
+      button.addEventListener('click', () => engine.play(name, { index: 4, combo: 4 }));
+      sounds.append(button);
+    });
+
+    const runTest = runMeasurements().catch((error) => {
+      errors.push(String(error && error.stack || error));
+      results.textContent = `STATUS FAIL\nExceptions: ${errors.join(' | ')}`;
+      document.documentElement.dataset.audioTest = 'fail';
+    });
+    await Promise.all([runTest, new Promise((resolve) => setTimeout(resolve, 1500))]);
+  </script>
+</body>
+</html>
