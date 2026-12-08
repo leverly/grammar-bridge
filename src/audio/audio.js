@@ -711,20 +711,4 @@ export class AudioEngine {
     const pitchMultiplier = 1 + (Math.random() * 0.06 - 0.03);
     return renderSound(this._ctx, this._sfxBus, name, { ...opts, pitchMultiplier });
   }
-
-  speak(text) {
-    const speech = globalThis.window && globalThis.window.speechSynthesis;
-    const Utterance = globalThis.window && globalThis.window.SpeechSynthesisUtterance;
-    if (!speech || !Utterance || !text) return;
-    speech.cancel();
-    const utterance = new Utterance(String(text));
-    const voices = speech.getVoices();
-    utterance.voice = voices.find((voice) => /^en-(us|gb)(-|$)/i.test(voice.lang))
-      || voices.find((voice) => /^en\b/i.test(voice.lang))
-      || null;
-    utterance.rate = 0.88;
-    const duration = Math.max(1.2, String(text).trim().split(/\s+/).length * 0.38);
-    this.duckMusic(duration);
-    speech.speak(utterance);
-  }
 }

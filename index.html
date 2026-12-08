@@ -23,6 +23,7 @@
   <div class="hud-right">
     <div id="hud-combo" class="combo hidden"><span>连击</span><b id="hud-combo-n">x2</b></div>
     <div class="stars-chip"><svg viewBox="0 0 24 24" class="star-ico"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg><b id="hud-stars">0</b></div>
+    <button id="btn-clue" class="icon-btn clue-btn" title="线索（也可以点一下猫头鹰）" aria-label="线索"><svg viewBox="0 0 24 24"><path d="M9.5 17.5h5M10.5 20.5h3M12 2.5a6.2 6.2 0 0 0-3.5 11.2c.7.5 1.1 1.2 1.2 2.1h4.6c.1-.9.5-1.6 1.2-2.1A6.2 6.2 0 0 0 12 2.5z"/></svg></button>
     <button id="btn-mute" class="icon-btn" title="声音" aria-label="声音"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 8.5c1.5 1.8 1.5 5.2 0 7M18.5 6c3 3.3 3 8.7 0 12"/></svg></button>
   </div>
 </header>
@@ -35,8 +36,6 @@
   <div class="coach-row">
     <span id="coach-tag" class="tag">物主代词</span>
     <span id="coach-msg" class="coach-msg">点选峡谷里的木块，补好断桥！</span>
-    <button id="btn-clue" class="ghost-btn">线索</button>
-    <button id="btn-speak" class="ghost-btn" title="朗读">朗读</button>
   </div>
   <div id="coach-explain" class="explain hidden"></div>
 </section>
@@ -55,7 +54,8 @@
       <button id="btn-mistakes" class="soft-btn">裂纹桥错题本 <b id="mistake-count">0</b></button>
       <button id="btn-import" class="link-btn">导入我的题库</button>
     </div>
-    <p class="keys">鼠标点选 / 触屏点选，或键盘 <kbd>1</kbd>–<kbd>4</kbd> · <kbd>A</kbd>–<kbd>D</kbd></p>
+    <p class="keys">鼠标点选 / 触屏点选，或键盘 <kbd>1</kbd>–<kbd>4</kbd> · <kbd>A</kbd>–<kbd>D</kbd>；点右上角灯泡或猫头鹰看线索</p>
+    <button id="btn-reset" class="link-btn reset-link">清空进度，从头再来</button>
   </div>
 </section>
 
@@ -87,6 +87,19 @@
     <div id="mistake-list" class="mistake-list"></div>
     <div class="modal-actions">
       <button id="btn-review" class="big-btn">重修全部裂纹桥</button>
+    </div>
+  </div>
+</section>
+
+<!-- 清空进度确认 -->
+<section id="reset" class="overlay hidden">
+  <div class="modal-card">
+    <div class="modal-kicker warn">重新开始</div>
+    <h2>清空全部作答？</h2>
+    <p class="reset-note">五关的进度、星星和裂纹桥错题本都会清零，从第 1 关重新出发。<br>导入的题库会保留，不会删掉。</p>
+    <div class="modal-actions">
+      <button id="btn-reset-cancel" class="soft-btn">再想想</button>
+      <button id="btn-reset-go" class="big-btn danger">清空并重新开始</button>
     </div>
   </div>
 </section>

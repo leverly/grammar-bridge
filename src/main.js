@@ -119,33 +119,26 @@ async function nextQuestion() {
   $('coach-tag').textContent = `#${q.num} · ${q.tag || '语法'}`;
   $('coach-msg').textContent = state.qi === 0 && state.mode === 'world' ? '读一读整句话，选一块木块补好断口（点选或按 1–4）' : '读句子，找断口，选木块';
   hide('coach-explain');
-  $('btn-clue').disabled = false;
+  $('btn-clue').disabled = true;
   await stage.presentQuestion(q);
   if (state.queue[state.qi] !== q) return;
   setBubble(q, false);
   state.locked = false;
+  $('btn-clue').disabled = false;
 }
 
-/* 情景句气泡：按自身实测宽高 + UI 安全区定位，避免被 HUD 压住或跑出屏幕 */
+/* 情景句气泡：固定在正上方（HUD 下方的居中位置），按实测宽高居中，永不越界 */
 function placeBubble() {
   const el = $('bubble');
   if (!el || el.classList.contains('hidden')) return;
   const vw = window.innerWidth;
-  const w = el.offsetWidth, h = el.offsetHeight;
-  if (!w || !h) return;
-  const S = stage.safeArea();
-  const pad = 12;
-  const head = stage.owlHeadScreen();
-  const anchorX = head ? head.x : vw - 140;
-  const wantLeft = anchorX - w / 2;
-  const wantTop = head ? head.y - h - 14 : S.top;
-  const left = Math.min(Math.max(pad, vw - pad - w), Math.max(pad, wantLeft));
-  const top = Math.min(Math.max(S.top, S.bottom - h), Math.max(S.top, wantTop));
-  el.style.left = `${Math.round(left)}px`;
+  const w = el.offsetWidth;
+  if (!w) return;
+  // 只按 HUD 算顶部，避免与“题干避开气泡”的取值互相追着跑
+  const top = stage.safeArea(true).top;
+  el.style.left = `${Math.round(Math.max(12, (vw - w) / 2))}px`;
   el.style.top = `${Math.round(top)}px`;
-  el.style.setProperty('--tail-x', `${Math.round(Math.min(w - 18, Math.max(18, anchorX - left)))}px`);
-  // 被安全区夹住、不再指向猫头鹰时收掉小尾巴，免得指错位置
-  el.classList.toggle('docked', !head || Math.abs(wantLeft - left) > 6 || Math.abs(wantTop - top) > 6);
+  el.classList.add('docked');
 }
 
 function setBubble(q, highlight) {
@@ -166,6 +159,7 @@ async function choose(idx) {
   const q = state.queue[state.qi];
   if (!q || state.locked || state.disabled.has(idx) || idx < 0 || idx >= q.options.length) return;
   state.locked = true;
+  $('btn-clue').disabled = true;
   audio.play('click');
   stage.hover(-1);
   const correct = idx === q.answer;
@@ -196,6 +190,7 @@ async function choose(idx) {
     showExplain(q, idx, false);
     setBubble(q, true);
     state.locked = false;
+    $('btn-clue').disabled = false;
   }
 }
 
@@ -216,17 +211,15 @@ function showExplain(q, idx, ok) {
   $('coach-msg').textContent = ok ? '小狐狸过桥啦' : '再选一块试试';
 }
 
+/** 线索只点亮场景里的词块（不弹文字），讲解放到选错之后再给 */
 function revealClue() {
   const q = state.queue[state.qi];
   if (!q || state.locked) return;
   audio.play('whoop');
   stage.revealClues();
+  stage.owlCheer();
   setBubble(q, true);
-  const clues = (q.clues || []).map((c) => `<span class="chip">${escapeHtml(c)}</span>`).join('');
-  const el = $('coach-explain');
-  el.className = 'explain';
-  el.innerHTML = `<div class="head">线索词：${clues || '读全句找找看'}</div>考点：${escapeHtml(q.tag || '语法')} — 先别急着选，看看线索词和断口的关系。`;
-  show('coach-explain');
+  $('coach-msg').textContent = '线索亮起来了，看看发光的词块';
 }
 
 function updateHud(pop = false) {
@@ -283,9 +276,35 @@ function renderMistakes() {
 function openTitle() {
   state.playing = false;
   state.locked = true;
-  ['hud', 'coach', 'bubble', 'clear', 'mistakes', 'import'].forEach(hide);
+  ['hud', 'coach', 'bubble', 'clear', 'mistakes', 'import', 'reset'].forEach(hide);
   renderTitle();
   show('title');
+}
+
+/* ───────── 清空全部作答 ───────── */
+function resetAll() {
+  state.stars = 0;
+  state.progress = {};
+  state.cleared = [];
+  state.mistakes = {};
+  state.cracked = new Set();
+  state.combo = 1;
+  state.maxCombo = 1;
+  state.firstTry = 0;
+  state.worldIdx = 0;
+  save();
+  stage.setWorld(0);
+  openTitle();
+  toast('进度已清空，从第 1 关重新出发');
+}
+
+let toastTimer = 0;
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  show('toast');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => hide('toast'), 2400);
 }
 
 /* ───────── 输入 ───────── */
@@ -293,19 +312,23 @@ function bindInput() {
   const canvas = $('game-canvas');
   let hoverIdx = -1;
   canvas.addEventListener('pointermove', (e) => {
-    if (state.locked) { canvas.style.cursor = ''; return; }
+    if (state.locked) { canvas.style.cursor = ''; stage.setOwlHover(false); return; }
     const i = stage.pick(e.clientX, e.clientY);
     const valid = i >= 0 && !state.disabled.has(i);
     if (valid && i !== hoverIdx) audio.play('hover');
     hoverIdx = valid ? i : -1;
     stage.hover(hoverIdx);
-    canvas.style.cursor = valid ? 'pointer' : '';
+    // 猫头鹰也能点：鼠标移上去给个手型和轻微放大
+    const onOwl = !valid && stage.pickOwl(e.clientX, e.clientY);
+    stage.setOwlHover(onOwl);
+    canvas.style.cursor = valid || onOwl ? 'pointer' : '';
   });
   canvas.addEventListener('pointerdown', (e) => {
     audio.unlock();
     if (state.locked) return;
     const i = stage.pick(e.clientX, e.clientY);
-    if (i >= 0) choose(i);
+    if (i >= 0) { choose(i); return; }
+    if (stage.pickOwl(e.clientX, e.clientY)) revealClue();
   });
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'TEXTAREA') return;
@@ -323,10 +346,6 @@ function bindInput() {
     save();
   };
   $('btn-clue').onclick = revealClue;
-  $('btn-speak').onclick = () => {
-    const q = state.queue[state.qi];
-    if (q) audio.speak(stage.sentenceText(q, q.answer).replace(new RegExp(`\\b${q.options[q.answer].split(/\s*[;；]\s*/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`), 'blank'));
-  };
   $('btn-next').onclick = () => {
     audio.play('click');
     if (state.mode === 'review') return openTitle();
@@ -341,6 +360,9 @@ function bindInput() {
     const qs = Object.keys(state.mistakes).map(qById).filter(Boolean);
     if (qs.length) startWorld(qs[0].world, { queue: qs, mode: 'review' });
   };
+  $('btn-reset').onclick = () => { audio.play('click'); show('reset'); };
+  $('btn-reset-cancel').onclick = () => { audio.play('click'); hide('reset'); };
+  $('btn-reset-go').onclick = () => { audio.play('click'); resetAll(); };
   $('btn-import').onclick = () => { $('import-text').value = SAMPLE_IMPORT_TEMPLATE; $('import-error').textContent = ''; show('import'); };
   $('btn-import-go').onclick = () => {
     try {

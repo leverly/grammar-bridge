@@ -83,6 +83,8 @@ export class Stage {
     this.probe = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
     this.clock = new THREE.Clock();
     this.owlHop = 0;
+    this.owlHover = 0;
+    this.owlHoverTarget = 0;
     this.onFrame = null;
     this._loop = this._loop.bind(this);
     requestAnimationFrame(this._loop);
@@ -110,6 +112,9 @@ export class Stage {
     this.heroTargetX = null;
     this.hero.setPose('idle');
     this.owl.visible = false;
+    this.setOwlHover(false);
+    this.owlHover = 0;
+    this.owl.scale.setScalar(1);
     this.camMode = 'follow';
     this._snapCamera();
   }
@@ -200,7 +205,6 @@ export class Stage {
       this.audio?.play('chime');
       this.owlHop = 1;
       const waveMs = b.lightWave();
-      this.audio?.speak(this.sentenceText(b.q, idx));
       await wait(Math.max(1100, waveMs * 0.75));
       await this._crossBridge(b);
       return true;
@@ -216,18 +220,6 @@ export class Stage {
     this.revealClues();
     this.hero.setPose('think');
     return false;
-  }
-
-  sentenceText(q, idx) {
-    const segs = q.segments && q.segments.length ? q.segments : [q.before || '', q.after || ''];
-    const parts = segs.length > 2 ? q.options[idx].split(/\s*[;；]\s*/) : [q.options[idx]];
-    let s = '';
-    segs.forEach((seg, i) => {
-      s += ` ${seg}`;
-      if (i < segs.length - 1) s += ` ${parts[i] ?? parts[0]}`;
-    });
-    const ctx = q.context ? `${q.context} ` : '';
-    return (ctx + s).replace(/[—–]/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
   async _crossBridge(b) {
@@ -304,6 +296,25 @@ export class Stage {
     return this.project(new THREE.Vector3(this.owl.position.x, 2.0, this.owl.position.z));
   }
 
+  /** 鼠标是否落在猫头鹰身上（点它也能看线索） */
+  pickOwl(clientX, clientY) {
+    if (!this.owl.visible) return false;
+    this.ndc.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const meshes = [];
+    this.owl.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    return this.raycaster.intersectObjects(meshes, false).length > 0;
+  }
+
+  setOwlHover(on) {
+    this.owlHoverTarget = on ? 1 : 0;
+  }
+
+  /** 猫头鹰被问线索时蹦一下 */
+  owlCheer() {
+    this.owlHop = 1;
+  }
+
   optionScreenRects() {
     if (!this.bridge) return [];
     return this.bridge.options.map((o) => {
@@ -313,14 +324,19 @@ export class Stage {
     });
   }
 
-  /** UI 安全区（像素）：HUD 下沿到讲解卡上沿之间的可用区 */
-  safeArea() {
+  /** UI 安全区（像素）：HUD（和顶部情景句气泡）下沿到讲解卡上沿之间的可用区 */
+  safeArea(skipBubble = false) {
     const vh = window.innerHeight;
     const hud = document.getElementById('hud');
     const coach = document.getElementById('coach');
+    const bubble = document.getElementById('bubble');
     const hudBottom = hud && !hud.classList.contains('hidden') ? hud.getBoundingClientRect().bottom : 0;
     const coachTop = coach && !coach.classList.contains('hidden') ? coach.getBoundingClientRect().top : vh;
-    const top = Math.max(96, hudBottom + 10);
+    let top = Math.max(96, hudBottom + 10);
+    // 3D 题干不进到顶部气泡下面（气泡自己定位时跳过这一步，否则两边互相追）
+    if (!skipBubble && bubble && !bubble.classList.contains('hidden')) {
+      top = Math.max(top, bubble.getBoundingClientRect().bottom + 8);
+    }
     const bottom = Math.min(vh - 12, Math.max(top + 140, coachTop - 12));
     return { top, bottom };
   }
@@ -351,15 +367,17 @@ export class Stage {
     });
     [b.x0 - 0.5, b.x1 + 0.5].forEach((x) => add(x, 1.9, 0));
     b.options.forEach((o) => {
-      const hw = o.w / 2 + 0.1, hh = 0.56;
+      // 含左侧 A/B/C/D 圆形徽章的外沿、顶部彩条与悬停抬升
+      const hw = o.w / 2 + 0.3, hh = 0.88;
       add(o.home.x - hw, o.home.y + hh, 3.0);
       add(o.home.x + hw, o.home.y - hh, 3.0);
     });
 
-    const padX = 20;
+    const padX = Math.max(24, vw * 0.025);
+    const padY = 8;
     const limitX = 1 - 2 * padX / vw;
-    const yHi = 1 - 2 * S.top / vh;
-    const yLo = 1 - 2 * S.bottom / vh;
+    const yHi = 1 - 2 * (S.top + padY) / vh;
+    const yLo = 1 - 2 * (S.bottom - padY) / vh;
 
     let D = Math.max(12, (box.maxY - box.minY) / 2 / tanV);
     const probe = this.probe;
@@ -479,6 +497,8 @@ export class Stage {
 
     // 猫头鹰
     this.owlHop = Math.max(0, this.owlHop - dt * 1.4);
+    this.owlHover = damp(this.owlHover, this.owlHoverTarget, 10, dt);
+    this.owl.scale.setScalar(1 + this.owlHover * 0.07);
     const ob = this.owl.userData.body;
     ob.position.y = 0.5 + Math.abs(Math.sin(this.owlHop * Math.PI * 3)) * 0.35 * this.owlHop;
     ob.rotation.z = Math.sin(performance.now() / 700) * 0.06;
