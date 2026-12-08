@@ -1,5 +1,5 @@
-@font-face { font-family: "Baloo 2"; src: url("/fonts/baloo2-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
-@font-face { font-family: "ZCOOL KuaiLe"; src: url("/fonts/zcool-kuaile.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Baloo 2"; src: url("./fonts/baloo2-800.woff2") format("woff2"); font-weight: 800; font-display: block; }
+@font-face { font-family: "ZCOOL KuaiLe"; src: url("./fonts/zcool-kuaile.woff2") format("woff2"); font-display: swap; }
 :root {
   --ink: #4a2c14; --ink-soft: #7a5638; --cream: #fffaf0; --paper: #fff4dc; --wood: #e9b46b; --wood-d: #b97a3c;
   --ok: #2fbf71; --bad: #ff6b5b; --clue: #ff8a1f; --blue: #3aa0ff;

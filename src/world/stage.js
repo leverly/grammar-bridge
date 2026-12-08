@@ -166,7 +166,7 @@ export class Stage {
     return bridge;
   }
 
-  _walkTo(x, speed = 3.4) {
+  _walkTo(x, speed = 4.6) {
     this.heroTargetX = x;
     this.heroWalkSpeed = speed;
     this.hero.setPose('run');

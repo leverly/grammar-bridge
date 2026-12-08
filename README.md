@@ -1,8 +1,16 @@
-# grammar-bridge
+# 语法断桥 Grammar Bridge
 
-语法断桥 Grammar Bridge — 初一英语语法 100 题 3D 修桥冒险游戏 (Three.js + Vite)
+初一英语语法单选 100 题的 3D 修桥冒险游戏 (Three.js + Vite)。句子就是桥，空格就是断口：选对木块，小狐狸才能过桥。
 
 在线游玩：https://leverly.github.io/grammar-bridge/
+
+- 5 个世界 × 20 题（晨曦草桥 / 晴空石桥 / 落日木桥 / 星夜晶桥 / 云巅虹桥）
+- 选错木块会碎裂坠河，并用光弧把线索词连到断口，给出中文点拨
+- 裂纹桥错题本、进度与星星保存在 localStorage
+- 模型、贴图、音效、音乐全部由代码程序化生成（Three.js + Web Audio）
+- 支持导入自定义题库（文本或 JSON）
+
+操作：鼠标/触屏点选木块，或键盘 `1–4` / `A–D`，`H` 显示线索。
 
 ## 本地开发
 

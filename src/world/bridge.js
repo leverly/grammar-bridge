@@ -396,6 +396,12 @@ export class Bridge {
   disableOption(idx) {
     const o = this.options[idx];
     o.disabled = true;
+    o.flying = false;
+    o.group.position.copy(o.home);
+    o.group.rotation.set(0, 0, 0);
+    o.group.visible = true;
+    o.group.scale.setScalar(0.001);
+    this.tween(0, 0.35, (k) => o.group.scale.setScalar(Math.max(0.001, 0.9 * k)));
   }
 
   /** 选对后：未选的选项沉入峡谷 */
@@ -469,7 +475,7 @@ export class Bridge {
       o.group.rotation.z = Math.sin(this.time * 1.3 + o.phase) * 0.03;
       o.group.rotation.x = -0.12 - o.hover * 0.1;
       const s = 1 + o.hover * 0.08;
-      o.group.scale.setScalar(o.disabled ? 0.9 : s);
+      if (!o.disabled) o.group.scale.setScalar(s);
       o.mat.emissive.setHex(o.color).multiplyScalar(o.hover * 0.18);
       if (o.disabled) {
         o.mat.color.setHex(0x9a9a9a);
@@ -484,7 +490,7 @@ export class Bridge {
     });
     // 线索块脉冲
     this.blocks.forEach((b) => {
-      if (b.clueOn) b.setGlow(0.28 + Math.sin(this.time * 5) * 0.12, 0xff8a1f);
+      if (b.clueOn) b.setGlow(0.5 + Math.sin(this.time * 5) * 0.18, 0xff8a1f);
     });
   }
 
