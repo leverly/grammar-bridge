@@ -98,8 +98,10 @@ function makeWater(theme) {
         float spark = step(0.985, noise(vW.xz*1.8 + uTime*0.6)) * (1.0-uCloud);
         c += spark * 0.5;
         if (uCloud > 0.5) {
+          // 云海：亮顶 + 蓝紫阴影，保留体积感
           float puff = noise(vW.xz*0.12 + uTime*0.02)*0.6 + noise(vW.xz*0.4)*0.4;
-          c = mix(vec3(0.86,0.85,1.0), vec3(1.0), smoothstep(0.3,0.8,puff));
+          c = mix(uDeep, uShallow, smoothstep(0.28, 0.82, puff));
+          c = mix(c, uSky, fres*0.2);
         }
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
@@ -145,7 +147,7 @@ function mountainGeo(r, h, seed, color, snow) {
   return ng;
 }
 
-function cloudGeo(seed, scale = 1) {
+function cloudGeo(seed, scale = 1, color = 0xffffff) {
   const r = rng(seed);
   const parts = [];
   const n = 5 + Math.floor(r() * 4);
@@ -153,13 +155,24 @@ function cloudGeo(seed, scale = 1) {
     const rad = (1.6 + r() * 1.8) * scale;
     const x = (i - n / 2) * 1.7 * scale + (r() - 0.5) * scale;
     const y = Math.sin((i / (n - 1)) * Math.PI) * 1.4 * scale + r() * 0.4;
-    parts.push(placed(prep(blob(rad, { detail: 3, amp: 0.08, seed: seed + i }), 0xffffff), { x, y, z: (r() - 0.5) * 1.5 * scale }));
+    parts.push(placed(prep(blob(rad, { detail: 3, amp: 0.08, seed: seed + i }), color), { x, y, z: (r() - 0.5) * 1.5 * scale }));
   }
   // 扁平底
   const g = merge(parts);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.6 * scale) p.setY(i, -0.6 * scale + (p.getY(i) + 0.6 * scale) * 0.25);
   g.computeVertexNormals();
+  // 云也得有体积：底部压暗、顶部留白，否则整团死白，和浅色天空糊在一起
+  g.computeBoundingBox();
+  const y0 = g.boundingBox.min.y, y1 = Math.max(y0 + 0.01, g.boundingBox.max.y);
+  const col = g.attributes.color;
+  for (let i = 0; i < col.count; i++) {
+    const k = Math.min(1, Math.max(0, (p.getY(i) - y0) / (y1 - y0)));
+    const f = 0.55 + 0.45 * Math.pow(k, 0.75);
+    const cool = 0.86 + 0.14 * k; // 底部偏冷（天空反射），顶部留白
+    col.setXYZ(i, col.getX(i) * f * cool, col.getY(i) * f * cool, col.getZ(i) * f);
+  }
+  col.needsUpdate = true;
   return g;
 }
 
@@ -451,20 +464,20 @@ export class Environment {
     }
 
     // 云
-    const cloudMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: theme.cloud, roughness: 1, emissive: theme.cloud, emissiveIntensity: theme.night ? 0.05 : 0.22, transparent: theme.night, opacity: theme.night ? 0.55 : 1 });
+    const cloudMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: theme.cloud, roughness: 1, emissive: theme.cloud, emissiveIntensity: theme.night ? 0.05 : theme.cloudEmissive ?? 0.22, transparent: theme.night, opacity: theme.night ? 0.55 : 1 });
     for (let i = 0; i < 14; i++) {
       const bx = i * 22 + r() * 12;
       const sc = 0.7 + r() * 1.1;
-      const m = new THREE.Mesh(cloudGeo(100 + i, sc), cloudMat);
+      const m = new THREE.Mesh(cloudGeo(100 + i, sc, theme.cloud), cloudMat);
       m.position.set(bx, 8 + r() * 14, -30 - r() * 60);
       this.group.add(m);
       this.wrapped.push({ obj: m, base: bx, span: 300, drift: 0.4 + r() * 0.5 });
     }
     if (theme.cloudSea) {
-      for (let i = 0; i < 16; i++) {
-        const bx = i * 19 + r() * 10;
-        const m = new THREE.Mesh(cloudGeo(300 + i, 1.4 + r()), cloudMat);
-        m.position.set(bx, WATER_Y + 0.6, -6 - r() * 30);
+      for (let i = 0; i < 14; i++) {
+        const bx = i * 22 + r() * 12;
+        const m = new THREE.Mesh(cloudGeo(300 + i, 0.7 + r() * 0.5, theme.cloud), cloudMat);
+        m.position.set(bx, WATER_Y - 0.5, -18 - r() * 30);
         this.group.add(m);
         this.wrapped.push({ obj: m, base: bx, span: 300, drift: 0.2 });
       }

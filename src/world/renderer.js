@@ -100,9 +100,11 @@ export class Renderer {
     this.rim.color.set(theme.night ? 0x9fb0ff : 0xfff0dd);
     this.rim.intensity = theme.night ? 1.2 : 0.7;
     this.renderer.toneMappingExposure = theme.exposure;
-    this.bloom.strength = theme.night ? 0.55 : 0.28;
-    this.bloom.threshold = theme.night ? 0.75 : 0.92;
-    this.scene.environmentIntensity = theme.night ? 0.25 : 0.35;
+    this.bloom.strength = theme.bloom?.strength ?? (theme.night ? 0.55 : 0.28);
+    this.bloom.threshold = theme.bloom?.threshold ?? (theme.night ? 0.75 : 0.92);
+    this.grade.uniforms.uSat.value = theme.sat ?? 1.08;
+    this.grade.uniforms.uVignette.value = theme.vignette ?? 0.28;
+    this.scene.environmentIntensity = theme.envIntensity ?? (theme.night ? 0.25 : 0.35);
   }
 
   /** 让阴影相机跟着焦点走（阴影贴图只覆盖当前桥附近，保证清晰） */
