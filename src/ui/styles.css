@@ -48,18 +48,15 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .bubble mark { background: #ffe1b8; color: #c25700; border-radius: 6px; padding: 0 3px; }
 @keyframes bubbleIn { from { opacity: 0; transform: translateY(10px) scale(.86); } }
 
-/* 讲解卡 */
-.coach { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; width: min(860px, calc(100vw - 28px)); background: var(--cream); border-radius: 20px; box-shadow: var(--shadow); padding: 10px 12px; }
-.coach-row { display: flex; align-items: center; gap: 10px; }
-.tag { flex: none; background: #e7f4ff; color: #1f6fbf; border-radius: 10px; padding: 4px 10px; font-size: 14px; }
-.coach-msg { flex: 1; font-size: 16px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 解析卡：只在你选错时出现，平时底部不占位 */
+.coach { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; width: min(760px, calc(100vw - 24px)); }
 .ghost-btn { flex: none; padding: 7px 14px; border-radius: 12px; background: #fff0d6; color: #a2591a; font-size: 15px; transition: background .15s; }
 .ghost-btn:hover { background: #ffe2b0; }
-.explain { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: #fff; font-size: 16px; line-height: 1.6; border-left: 5px solid var(--clue); animation: slideUp .3s ease-out; }
-.explain.ok { border-left-color: var(--ok); }
-.explain .head { font-size: 15px; margin-bottom: 2px; }
+.explain { background: #fff; border-radius: 18px; box-shadow: var(--shadow); padding: 12px 16px; font-size: 16px; line-height: 1.6; border-left: 5px solid var(--bad); max-height: min(40vh, 220px); overflow: auto; animation: slideUp .3s ease-out; }
+.explain .head { font-size: 15px; margin-bottom: 3px; }
 .explain .head.bad { color: var(--bad); }
-.explain .head.ok { color: var(--ok); }
+.explain .clues { font-size: 14px; color: var(--ink-soft); margin-bottom: 4px; }
+.explain .why { color: var(--ink); }
 .explain .chip { display: inline-block; font-family: var(--en); background: #ffe8cc; color: #c25700; border-radius: 8px; padding: 0 7px; margin: 0 2px; }
 .explain .en { font-family: var(--en); color: #2b6cb0; }
 @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } }
@@ -88,14 +85,6 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .soft-btn { padding: 12px 20px; border-radius: 16px; font-size: 16px; background: #fff; box-shadow: 0 4px 0 #ead7b8; }
 .soft-btn b { font-family: var(--en); background: var(--bad); color: #fff; border-radius: 9px; padding: 0 7px; margin-left: 4px; }
 .link-btn { color: #1f6fbf; font-size: 15px; text-decoration: underline; text-underline-offset: 4px; }
-.reset-link { display: block; margin: 12px auto 0; color: #a08b74; font-size: 13px; }
-.reset-link:hover { color: #d4412f; }
-.modal-kicker.warn { color: var(--bad); }
-.reset-note { color: var(--ink-soft); font-size: 16px; line-height: 1.7; margin: 4px 0 0; }
-.big-btn.danger { background: linear-gradient(180deg, #ff8574, #ef4a34); box-shadow: 0 5px 0 #b32d1c, 0 10px 20px rgba(179,45,28,.28); }
-.big-btn.danger:active { box-shadow: 0 2px 0 #b32d1c; }
-.keys { color: #9a7b5c; font-size: 13px; margin: 16px 0 0; }
-kbd { font-family: var(--en); background: #fff; border-radius: 6px; padding: 0 6px; box-shadow: 0 2px 0 #e0cfb2; }
 .modal-kicker { color: var(--ok); font-size: 16px; }
 .modal-card h2 { margin: 4px 0 10px; font-weight: normal; font-size: 32px; color: #8a4b16; }
 .clear-stars { display: flex; justify-content: center; gap: 8px; margin: 6px 0 14px; }
@@ -138,7 +127,6 @@ textarea { width: 100%; height: 220px; border-radius: 14px; border: 2px solid #e
   .stars-chip { height: 40px; padding: 0 10px; font-size: 20px; }
   .star-ico { width: 24px; height: 24px; }
   .combo { height: 40px; padding: 0 10px; }
-  .coach-msg { font-size: 14px; }
   .bubble { font-size: 16px; max-width: 70vw; }
 }
 @media (max-width: 480px) {

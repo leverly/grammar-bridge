@@ -31,13 +31,9 @@
 <!-- 猫头鹰的对话气泡（情景句） -->
 <div id="bubble" class="bubble hidden"><div id="bubble-text"></div></div>
 
-<!-- 底部提示/讲解卡 -->
+<!-- 解析卡：只在选错时出现，平时底部不占位 -->
 <section id="coach" class="coach hidden">
-  <div class="coach-row">
-    <span id="coach-tag" class="tag">物主代词</span>
-    <span id="coach-msg" class="coach-msg">点选峡谷里的木块，补好断桥！</span>
-  </div>
-  <div id="coach-explain" class="explain hidden"></div>
+  <div id="coach-explain" class="explain"></div>
 </section>
 
 <!-- 标题 / 选关 -->
@@ -54,8 +50,6 @@
       <button id="btn-mistakes" class="soft-btn">裂纹桥错题本 <b id="mistake-count">0</b></button>
       <button id="btn-import" class="link-btn">导入我的题库</button>
     </div>
-    <p class="keys">鼠标点选 / 触屏点选，或键盘 <kbd>1</kbd>–<kbd>4</kbd> · <kbd>A</kbd>–<kbd>D</kbd>；点右上角灯泡或猫头鹰看线索</p>
-    <button id="btn-reset" class="link-btn reset-link">清空进度，从头再来</button>
   </div>
 </section>
 
@@ -87,19 +81,6 @@
     <div id="mistake-list" class="mistake-list"></div>
     <div class="modal-actions">
       <button id="btn-review" class="big-btn">重修全部裂纹桥</button>
-    </div>
-  </div>
-</section>
-
-<!-- 清空进度确认 -->
-<section id="reset" class="overlay hidden">
-  <div class="modal-card">
-    <div class="modal-kicker warn">重新开始</div>
-    <h2>清空全部作答？</h2>
-    <p class="reset-note">五关的进度、星星和裂纹桥错题本都会清零，从第 1 关重新出发。<br>导入的题库会保留，不会删掉。</p>
-    <div class="modal-actions">
-      <button id="btn-reset-cancel" class="soft-btn">再想想</button>
-      <button id="btn-reset-go" class="big-btn danger">清空并重新开始</button>
     </div>
   </div>
 </section>

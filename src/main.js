@@ -101,7 +101,7 @@ function startWorld(i, { queue = null, mode = 'world' } = {}) {
   state.playing = true;
   ['title', 'clear', 'mistakes', 'import'].forEach(hide);
   show('hud');
-  show('coach');
+  hide('coach');
   stage.setWorld(i);
   audio.startMusic(i);
   save();
@@ -116,9 +116,7 @@ async function nextQuestion() {
   state.disabled = new Set();
   updateHud();
   hide('bubble');
-  $('coach-tag').textContent = `#${q.num} · ${q.tag || '语法'}`;
-  $('coach-msg').textContent = state.qi === 0 && state.mode === 'world' ? '读一读整句话，选一块木块补好断口（点选或按 1–4）' : '读句子，找断口，选木块';
-  hide('coach-explain');
+  hide('coach');
   $('btn-clue').disabled = true;
   await stage.presentQuestion(q);
   if (state.queue[state.qi] !== q) return;
@@ -170,7 +168,7 @@ async function choose(idx) {
       state.maxCombo = Math.max(state.maxCombo, state.combo);
       if (state.mode === 'review') delete state.mistakes[q.id];
     }
-    showExplain(q, idx, true);
+    hide('coach');
     hide('bubble');
     if (state.mode === 'world') state.progress[state.worldIdx] = Math.max(state.progress[state.worldIdx] || 0, state.qi + 1);
     save();
@@ -187,7 +185,7 @@ async function choose(idx) {
     save();
     updateHud();
     await stage.answer(idx, false);
-    showExplain(q, idx, false);
+    showExplain(q, idx);
     setBubble(q, true);
     state.locked = false;
     $('btn-clue').disabled = false;
@@ -200,18 +198,17 @@ function sentenceHtml(q, idx) {
   return segs.map((s, i) => escapeHtml(s) + (i < segs.length - 1 ? ` <u>${escapeHtml(parts[i] ?? parts[0])}</u> ` : '')).join('');
 }
 
-function showExplain(q, idx, ok) {
+/** 只有选错才弹出底部解析卡；平时底部不占位 */
+function showExplain(q, idx) {
   const el = $('coach-explain');
   const clues = (q.clues || []).map((c) => `<span class="chip">${escapeHtml(c)}</span>`).join('');
-  el.className = 'explain' + (ok ? ' ok' : '');
-  el.innerHTML = ok
-    ? `<div class="head ok">修好了！ <span class="en">${sentenceHtml(q, idx)}</span></div>${escapeHtml(q.hint || '')}`
-    : `<div class="head bad">这块木板撑不住：<span class="en">${escapeHtml(q.options[idx])}</span> ✗ · 看看发光的线索词 ${clues}</div>${escapeHtml(q.hint || '')}`;
-  show('coach-explain');
-  $('coach-msg').textContent = ok ? '小狐狸过桥啦' : '再选一块试试';
+  el.innerHTML = `<div class="head bad">#${q.num} · ${escapeHtml(q.tag || '语法')} — 这块木板撑不住：<span class="en">${escapeHtml(q.options[idx])}</span> ✗</div>`
+    + (clues ? `<div class="clues">线索词 ${clues}</div>` : '')
+    + `<div class="why">${escapeHtml(q.hint || '')}</div>`;
+  show('coach');
 }
 
-/** 线索只点亮场景里的词块（不弹文字），讲解放到选错之后再给 */
+/** 线索只点亮场景里的词块（不弹文字）；文字解析只在你选错时出现 */
 function revealClue() {
   const q = state.queue[state.qi];
   if (!q || state.locked) return;
@@ -219,7 +216,6 @@ function revealClue() {
   stage.revealClues();
   stage.owlCheer();
   setBubble(q, true);
-  $('coach-msg').textContent = '线索亮起来了，看看发光的词块';
 }
 
 function updateHud(pop = false) {
@@ -276,26 +272,9 @@ function renderMistakes() {
 function openTitle() {
   state.playing = false;
   state.locked = true;
-  ['hud', 'coach', 'bubble', 'clear', 'mistakes', 'import', 'reset'].forEach(hide);
+  ['hud', 'coach', 'bubble', 'clear', 'mistakes', 'import'].forEach(hide);
   renderTitle();
   show('title');
-}
-
-/* ───────── 清空全部作答 ───────── */
-function resetAll() {
-  state.stars = 0;
-  state.progress = {};
-  state.cleared = [];
-  state.mistakes = {};
-  state.cracked = new Set();
-  state.combo = 1;
-  state.maxCombo = 1;
-  state.firstTry = 0;
-  state.worldIdx = 0;
-  save();
-  stage.setWorld(0);
-  openTitle();
-  toast('进度已清空，从第 1 关重新出发');
 }
 
 let toastTimer = 0;
@@ -360,9 +339,6 @@ function bindInput() {
     const qs = Object.keys(state.mistakes).map(qById).filter(Boolean);
     if (qs.length) startWorld(qs[0].world, { queue: qs, mode: 'review' });
   };
-  $('btn-reset').onclick = () => { audio.play('click'); show('reset'); };
-  $('btn-reset-cancel').onclick = () => { audio.play('click'); hide('reset'); };
-  $('btn-reset-go').onclick = () => { audio.play('click'); resetAll(); };
   $('btn-import').onclick = () => { $('import-text').value = SAMPLE_IMPORT_TEMPLATE; $('import-error').textContent = ''; show('import'); };
   $('btn-import-go').onclick = () => {
     try {
