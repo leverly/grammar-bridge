@@ -3,7 +3,7 @@ import { Renderer } from './renderer.js';
 import { THEMES } from './themes.js';
 import { Environment, buildIsland } from './environment.js';
 import { Hero } from './hero.js';
-import { Bridge, BLOCK_H, BLOCK_D } from './bridge.js';
+import { Bridge, BLOCK_H, BLOCK_D, OPTION_Z, OPTION_D } from './bridge.js';
 import { Fx } from './fx.js';
 
 const damp = THREE.MathUtils.damp;
@@ -359,7 +359,7 @@ export class Stage {
     const cy = (box.minY + box.maxY) / 2;
     const bandCenter = (S.top + S.bottom) / 2;
 
-    // 必须完整入画的采样点（词块正反面 + 桥柱顶 + 选项块外沿，选项在 z=2.6 更靠近相机）
+    // 必须完整入画的采样点（词块正反面 + 桥柱顶 + 选项块正面外沿；选项在崖壁前，更深也更靠近相机）
     const pts = [];
     const add = (x, y, z) => pts.push(new THREE.Vector3(x, y, z));
     b.tokens.forEach((t) => {
@@ -370,8 +370,9 @@ export class Stage {
     b.options.forEach((o) => {
       // 含左侧 A/B/C/D 圆形徽章的外沿、顶部彩条与悬停抬升
       const hw = o.w / 2 + 0.3, hh = 0.88;
-      add(o.home.x - hw, o.home.y + hh, 3.0);
-      add(o.home.x + hw, o.home.y - hh, 3.0);
+      const zf = OPTION_Z + OPTION_D / 2 + 0.03;
+      add(o.home.x - hw, o.home.y + hh, zf);
+      add(o.home.x + hw, o.home.y - hh, zf);
     });
 
     const padX = Math.max(24, vw * 0.025);

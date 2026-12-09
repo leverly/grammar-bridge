@@ -10,6 +10,9 @@ const SPACING = 0.1;
 const MIN_W = 0.95;
 export const OPTION_COLORS = [0xff6b6b, 0xffb020, 0x2ecc71, 0x3aa0ff];
 export const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
+/** 选项悬浮深度：必须比岸壁前缘（ISLAND_DEPTH.front≈3.1，含岩壁噪声≈3.3）更靠近镜头，否则会被崖壁挡住 */
+export const OPTION_Z = 4.0;
+export const OPTION_D = 0.9;
 
 const ease = {
   outBack: (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
@@ -88,7 +91,7 @@ export class WordBlock {
 class OptionBlock extends WordBlock {
   constructor(idx, text, theme) {
     const w = widthFor(text) + 0.35;
-    super(text, w, theme, { tint: 1.06, h: 0.86, d: 0.9 });
+    super(text, w, theme, { tint: 1.06, h: 0.86, d: OPTION_D });
     this.idx = idx;
     this.color = OPTION_COLORS[idx];
     // 顶部彩条
@@ -260,7 +263,7 @@ export class Bridge {
       let x = (rows.length === 1 ? center : Math.max(center, this.x0 + rw / 2)) - rw / 2;
       row.forEach((i) => {
         const o = this.options[i];
-        o.home.set(x + o.w / 2, top - ri * pitch, 2.6);
+        o.home.set(x + o.w / 2, top - ri * pitch, OPTION_Z);
         o.group.position.copy(o.home);
         x += o.w + 0.5;
       });
