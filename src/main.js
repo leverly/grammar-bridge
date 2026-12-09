@@ -122,22 +122,64 @@ async function nextQuestion() {
   $('btn-clue').disabled = false;
 }
 
-/* 情景句气泡：固定在正上方（HUD 下方的居中位置），按实测宽高居中，永不越界 */
+/* 情景句气泡：贴着桥面。情景句在空格句之前 → 桥上方；之后 → 桥下方（尽量不压住选项） */
+const BUBBLE_GAP = 10;
+
+/** 情景句相对空格句的位置：before = 先出现，after = 后出现 */
+function contextSide(q) {
+  if (q.ctxSide) return q.ctxSide;              // 数据里可显式覆盖
+  const ctx = q.context || '';
+  const stem = `${q.before || ''} ${q.after || ''}`.trim();
+  if (ctx.includes('?')) return 'before';      // 情景句是提问 → 在空格句之前
+  if (stem.startsWith('—')) return 'before';   // 题干是应答 → 情景句在前面
+  if (stem.includes('?')) return 'after';      // 题干是提问，情景句是回答 → 在后面
+  return 'before';
+}
+
 function placeBubble() {
   const el = $('bubble');
   if (!el || el.classList.contains('hidden')) return;
   const vw = window.innerWidth;
+  const vh = window.innerHeight;
   const w = el.offsetWidth;
-  if (!w) return;
-  // 只按 HUD 算顶部，避免与“题干避开气泡”的取值互相追着跑
-  const top = stage.safeArea(true).top;
-  el.style.left = `${Math.round(Math.max(12, (vw - w) / 2))}px`;
+  const h = el.offsetHeight;
+  if (!w || !h) return;
+  const hud = $('hud');
+  const hudBottom = hud && !hud.classList.contains('hidden') ? hud.getBoundingClientRect().bottom : 0;
+  const coach = $('coach');
+  const coachTop = coach && !coach.classList.contains('hidden') ? coach.getBoundingClientRect().top : vh - 8;
+  const minTop = Math.max(8, hudBottom + 8);
+  const side = el.dataset.side === 'below' ? 'below' : 'above';
+  const box = stage.layoutScreenBox();
+  let anchored = !!(box && box.deck);
+  let top = minTop;
+  let cx = vw / 2;
+  if (anchored) {
+    cx = box.deck.cx;
+    if (side === 'above') {
+      top = box.deck.top - BUBBLE_GAP - h;                       // 桥面上方
+    } else {
+      top = box.deck.bottom + BUBBLE_GAP;                        // 先试：桥面下、选项上方
+      if (box.option && top + h > box.option.top - 6) top = box.option.bottom + BUBBLE_GAP;
+    }
+  }
+  // 解析卡弹出来时，下方实在没位置就回到 HUD 下沿（上下文仍然可见）
+  if (anchored && top + h > coachTop - 8) {
+    if (side === 'below') { top = minTop; anchored = false; }
+    else top = Math.max(minTop, coachTop - 8 - h);
+  }
+  top = Math.min(Math.max(top, minTop), Math.max(minTop, vh - h - 8));
+  const left = Math.round(Math.max(10, Math.min(vw - w - 10, cx - w / 2)));
+  el.style.left = `${left}px`;
   el.style.top = `${Math.round(top)}px`;
-  el.classList.add('docked');
+  el.classList.toggle('docked', !anchored);
+  el.style.setProperty('--tail-x', `${Math.round(Math.min(w - 22, Math.max(22, cx - left)))}px`);
 }
 
 function setBubble(q, highlight) {
   if (!q.context) { hide('bubble'); return; }
+  const el = $('bubble');
+  el.dataset.side = contextSide(q) === 'after' ? 'below' : 'above';
   let html = escapeHtml(q.context);
   if (highlight) {
     (q.clues || []).forEach((c) => {

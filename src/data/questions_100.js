@@ -1016,6 +1016,7 @@ export const QUESTIONS_100 = [
     "num": 42,
     "world": 2,
     "context": "— Dad's birthday is coming! — Noodles.",
+    "ctxSide": "before",
     "segments": [
       "What's",
       "favourite food?"
@@ -1506,6 +1507,7 @@ export const QUESTIONS_100 = [
     "num": 62,
     "world": 3,
     "context": "We often help each other.",
+    "ctxSide": "after",
     "segments": [
       "Lily and I",
       "good friends."
@@ -1629,6 +1631,7 @@ export const QUESTIONS_100 = [
     "num": 67,
     "world": 3,
     "context": "He is interested in painting.",
+    "ctxSide": "after",
     "segments": [
       "Jim",
       "art class."
@@ -1996,6 +1999,7 @@ export const QUESTIONS_100 = [
     "num": 82,
     "world": 4,
     "context": "They look very beautiful.",
+    "ctxSide": "after",
     "segments": [
       "There",
       "lots of flowers in my house."
@@ -2121,6 +2125,7 @@ export const QUESTIONS_100 = [
     "num": 87,
     "world": 4,
     "context": "She reads a lot.",
+    "ctxSide": "after",
     "segments": [
       "The books",
       "my mother's."
@@ -2367,6 +2372,7 @@ export const QUESTIONS_100 = [
     "num": 97,
     "world": 4,
     "context": "Let's get some.",
+    "ctxSide": "after",
     "segments": [
       "Lucy, there",
       "any orange juice in the fridge."

@@ -324,22 +324,56 @@ export class Stage {
     });
   }
 
-  /** UI 安全区（像素）：HUD（和顶部情景句气泡）下沿到解析卡上沿之间的可用区 */
-  safeArea(skipBubble = false) {
+  /** UI 安全区（像素）：HUD 下沿到解析卡上沿之间的可用区（情景句气泡贴着桥面，不占这条带） */
+  safeArea() {
     const vh = window.innerHeight;
     const hud = document.getElementById('hud');
     const coach = document.getElementById('coach');
-    const bubble = document.getElementById('bubble');
     const hudBottom = hud && !hud.classList.contains('hidden') ? hud.getBoundingClientRect().bottom : 0;
     // 解析卡只在选错时出现；隐藏时也按它的大致高度预留底部位置，免得卡片一出现镜头就跳
     const coachTop = coach && !coach.classList.contains('hidden') ? coach.getBoundingClientRect().top : vh - 160;
-    let top = Math.max(96, hudBottom + 10);
-    // 3D 题干不进到顶部气泡下面（气泡自己定位时跳过这一步，否则两边互相追）
-    if (!skipBubble && bubble && !bubble.classList.contains('hidden')) {
-      top = Math.max(top, bubble.getBoundingClientRect().bottom + 8);
-    }
+    const top = Math.max(96, hudBottom + 10);
     const bottom = Math.min(vh - 12, Math.max(top + 140, coachTop - 12));
     return { top, bottom };
+  }
+
+  /** 桥面词块与选项块在屏幕上的矩形；选项用 home 位置，答题动画中也不会抖 */
+  layoutScreenBox() {
+    const b = this.bridge;
+    if (!b) return null;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const v = this._boxVec || (this._boxVec = new THREE.Vector3());
+    const deck = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    const option = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    const grow = (r, x, y, z) => {
+      v.set(x, y, z).project(this.camera);
+      if (v.z > 1) return;
+      const sx = (v.x * 0.5 + 0.5) * vw;
+      const sy = (-v.y * 0.5 + 0.5) * vh;
+      if (sx < r.left) r.left = sx;
+      if (sx > r.right) r.right = sx;
+      if (sy < r.top) r.top = sy;
+      if (sy > r.bottom) r.bottom = sy;
+    };
+    b.tokens.forEach((t) => {
+      const hw = t.w / 2;
+      grow(deck, t.x - hw, 0.02, BLOCK_D / 2);
+      grow(deck, t.x + hw, 0.02, BLOCK_D / 2);
+      grow(deck, t.x - hw, -BLOCK_H - 0.05, BLOCK_D / 2);
+      grow(deck, t.x + hw, -BLOCK_H - 0.05, BLOCK_D / 2);
+    });
+    const zf = OPTION_Z + OPTION_D / 2 + 0.03;
+    b.options.forEach((o) => {
+      const hw = o.w / 2 + 0.3;
+      grow(option, o.home.x - hw, o.home.y + 0.88, zf);
+      grow(option, o.home.x + hw, o.home.y - 0.88, zf);
+    });
+    if (!isFinite(deck.left)) return null;
+    deck.cx = (deck.left + deck.right) / 2;
+    if (!isFinite(option.left)) return { deck, option: null };
+    option.cx = (option.left + option.right) / 2;
+    return { deck, option };
   }
 
   /**
