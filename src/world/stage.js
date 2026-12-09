@@ -119,6 +119,24 @@ export class Stage {
     this._snapCamera();
   }
 
+  /** 首页海报机位：让小狐狸站到崖边，左侧留白给标题，桥下浮几颗星 */
+  titlePose() {
+    this.heroX = -1.25;
+    this.heroTargetX = null;
+    this.heroAir = 0;
+    this.heroAirborne = false;
+    this.hero.setPose('idle');
+    this.faceCam = 1;
+    this.camMode = 'title';
+    this.owl.visible = false;
+    this.setOwlHover(false);
+    this.fx.clearStars();
+    [[0.35, 1.55, -0.9], [1.15, 1.95, -1.3], [-2.7, 1.35, 0.2]].forEach(([x, y, z]) => {
+      this.fx.spawnStar(new THREE.Vector3(x, y, z), 0.3);
+    });
+    this._snapCamera();
+  }
+
   _addIsland(x0, x1) {
     const mesh = buildIsland(this.theme, x0, x1, Math.floor(x0 * 13 + 1000 + this.themeIdx * 77), { floating: !!this.theme.cloudSea });
     this.scene.add(mesh);
@@ -458,6 +476,21 @@ export class Stage {
   }
 
   _cameraTarget(pos, look) {
+    if (this.camMode === 'title') {
+      const portrait = window.innerHeight > window.innerWidth * 1.1;
+      const hx = this.heroX;
+      if (portrait) {
+        // 竖屏：狐狸在画面上半部，下方留给标题与关卡路线
+        pos.set(hx + 0.75, 2.2, 7.8);
+        look.set(hx - 0.15, 0.25, 0);
+      } else {
+        const wide = window.innerWidth / window.innerHeight > 1.45;
+        // 横屏：镜头从右往左看，狐狸落在画面右侧三分之一，左侧留给标题
+        pos.set(hx + (wide ? 2.7 : 1.9), 2.1, wide ? 5.6 : 6.3);
+        look.set(hx - (wide ? 1.2 : 0.9), 1.05, 0);
+      }
+      return;
+    }
     if (this.camMode === 'frame' && this.bridge) {
       const f = this._fitFrame();
       pos.copy(f.pos);

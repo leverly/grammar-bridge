@@ -135,8 +135,8 @@ export class Fx {
     }
   }
 
-  /** 漂浮可收集的星星 */
-  spawnStar(pos) {
+  /** 漂浮可收集的星星；scale 用于首页近景等需要小尺寸的场合 */
+  spawnStar(pos, scale = 1) {
     const m = new THREE.Mesh(this.starGeo, this.starMat);
     m.position.copy(pos);
     m.castShadow = true;
@@ -145,7 +145,7 @@ export class Fx {
     halo.scale.setScalar(1.3);
     m.add(halo);
     this.group.add(m);
-    const st = { mesh: m, base: pos.clone(), t: Math.random() * 6, collected: false, grow: 0 };
+    const st = { mesh: m, base: pos.clone(), t: Math.random() * 6, collected: false, grow: 0, scale };
     this.stars.push(st);
     return st;
   }
@@ -158,7 +158,7 @@ export class Fx {
     this._add(new THREE.Object3D(), 0.45, (it) => {
       const k = it.age / it.life;
       st.mesh.position.set(from.x, from.y + k * 1.5, from.z);
-      st.mesh.scale.setScalar(1 + k * 0.6);
+      st.mesh.scale.setScalar((st.scale || 1) * (1 + k * 0.6));
       st.mesh.rotation.y += 0.5;
       st.mesh.children[0].material.opacity = 0.55 * (1 - k);
       if (k >= 1) {
@@ -246,7 +246,7 @@ export class Fx {
       if (st.collected) continue;
       st.t += dt;
       st.grow = Math.min(1, st.grow + dt * 2.5);
-      st.mesh.scale.setScalar(st.grow);
+      st.mesh.scale.setScalar(st.grow * (st.scale || 1));
       st.mesh.rotation.y += dt * 2.2;
       st.mesh.position.y = st.base.y + Math.sin(st.t * 2.4) * 0.12;
     }

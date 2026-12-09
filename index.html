@@ -37,19 +37,23 @@
 </section>
 
 <!-- 标题 / 选关 -->
-<section id="title" class="overlay">
+<section id="title" class="overlay title-overlay">
+  <div class="title-scrim" aria-hidden="true"></div>
+  <div class="title-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <div class="title-card">
-    <div class="logo">
-      <div class="logo-cn">语法断桥</div>
-      <div class="logo-en">Grammar Bridge</div>
+    <div class="title-hero">
+      <div class="title-eyebrow"><span class="eyebrow-dot">★</span>初一英语 · 100 道语法题</div>
+      <h1 class="title-lockup"><span class="lockup-a">语法</span><span class="lockup-b">断桥</span></h1>
+      <div class="title-en">GRAMMAR BRIDGE</div>
+      <div class="route-block">
+        <div id="world-grid" class="world-route"></div>
+      </div>
+      <div class="title-actions">
+        <button id="btn-start" class="big-btn start-btn"><span id="btn-start-label">开始冒险</span><svg class="cta-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6"/></svg></button>
+        <button id="btn-mistakes" class="soft-btn mistake-btn">裂纹桥错题本 <b id="mistake-count">0</b></button>
+      </div>
+      <button id="btn-reset" class="link-btn reset-link">清空重来一次</button>
     </div>
-    <p class="tagline">句子就是桥，空格就是断口。选对木块，小狐狸才能过桥。</p>
-    <div id="world-grid" class="world-grid"></div>
-    <div class="title-actions">
-      <button id="btn-start" class="big-btn">开始冒险</button>
-      <button id="btn-mistakes" class="soft-btn">裂纹桥错题本 <b id="mistake-count">0</b></button>
-    </div>
-    <button id="btn-reset" class="link-btn reset-link">清空重来一次</button>
   </div>
 </section>
 

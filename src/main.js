@@ -62,8 +62,8 @@ let stage;
 const worldUnlocked = (i) => i <= 0 || state.cleared.includes(i - 1) || state.cleared.includes(i);
 const unlockHint = (i) => `先通关「${WORLDS[i - 1] ? WORLDS[i - 1].name : '上一关'}」才能解锁这一关`;
 const LOCK_SVG = '<svg viewBox="0 0 24 24" class="lock-ico" aria-hidden="true"><rect x="5" y="10.6" width="14" height="10.4" rx="3"/><path d="M8.2 10.6V7.7a3.8 3.8 0 0 1 7.6 0v2.9"/></svg>';
-const MEDAL_SVG = '<svg viewBox="0 0 24 24" class="medal-ico" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M8.8 8.4 7 2h3.2l1.8 3.8L13.8 2H17l-1.8 6.4"/><path d="M12 11.2l.85 1.7 1.9.3-1.4 1.3.35 1.9-1.7-.95-1.7.95.35-1.9-1.4-1.3 1.9-.3z"/></svg>';
-const medalTag = (tier) => `<span class="medal-badge tier${tier}" aria-label="${tier === 3 ? '金牌' : tier === 2 ? '银牌' : '铜牌'}勋章">${MEDAL_SVG}</span>`;
+
+const NODE_STAR = '<svg viewBox="0 0 24 24" class="node-star" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17l-5.6 3 1.1-6.2-4.6-4.4 6.3-.9z"/></svg>';
 
 function renderTitle() {
   const grid = $('world-grid');
@@ -78,29 +78,37 @@ function renderTitle() {
     if (!qs.length) return;
     const t = THEMES[i];
     const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
-    const done = Math.min(qs.length, state.progress[i] || 0);
     const locked = !worldUnlocked(i);
-    const card = document.createElement('button');
-    card.className = 'world-card' + (i === state.worldIdx ? ' active' : '') + (locked ? ' locked' : '');
-    card.setAttribute('aria-label', locked ? `${w.name}（未解锁）` : w.name);
-    card.innerHTML = `<div class="swatch" style="background:linear-gradient(${hex(t.skyTop)},${hex(t.skyHorizon)});--land:${hex(t.grass)}">${locked ? `<span class="lock-badge">${LOCK_SVG}</span>` : ''}</div>
-      <div class="wn">${w.name}</div><div class="wp">${locked ? '未解锁' : `${done} / ${qs.length}`}</div>${locked ? '' : state.medals[i] ? medalTag(state.medals[i]) : state.cleared.includes(i) ? '<span class="done">通关</span>' : ''}`;
-    card.onclick = () => {
+    const cleared = state.cleared.includes(i);
+    const medal = state.medals[i] || 0;
+    const face = locked
+      ? LOCK_SVG.replace('class="lock-ico"', 'class="node-lock"')
+      : medal
+        ? `<span class="node-star-wrap">${NODE_STAR}<i class="node-medal-num">${medal}</i></span>`
+        : `<span class="node-face">${i + 1}</span>`;
+    const node = document.createElement('button');
+    node.className = 'route-node' + (i === state.worldIdx ? ' active' : '') + (locked ? ' locked' : '') + (cleared ? ' cleared' : '');
+    node.setAttribute('aria-label', locked ? `${w.name}（未解锁）` : `${w.name}${cleared ? '，已通关' : ''}`);
+    node.innerHTML = `<span class="node-disc" style="background:linear-gradient(${hex(t.skyTop)},${hex(t.skyHorizon)});--land:${hex(t.grass)}">${face}</span>
+      <span class="node-name">${w.name}</span>`;
+    node.onclick = () => {
       audio.play('click');
       if (locked) { toast(unlockHint(i)); return; }
       state.worldIdx = i;
       renderTitle();
       previewWorld(i);
     };
-    grid.appendChild(card);
+    grid.appendChild(node);
   });
   $('mistake-count').textContent = Object.keys(state.mistakes).length;
-  $('btn-start').textContent = (state.progress[state.worldIdx] || 0) > 0 && !state.cleared.includes(state.worldIdx) ? '继续冒险' : '开始冒险';
+  const resume = (state.progress[state.worldIdx] || 0) > 0 && !state.cleared.includes(state.worldIdx);
+  $('btn-start-label').textContent = resume ? '继续冒险' : '开始冒险';
 }
 
 function previewWorld(i) {
   if (!worldUnlocked(i)) return;
   if (stage.themeIdx !== i) stage.setWorld(i);
+  stage.titlePose();
 }
 
 function show(id) { const el = typeof id === 'string' ? $(id) : id; el.classList.remove('hidden'); }
@@ -506,6 +514,8 @@ function openTitle() {
   clearCeremonyTimers();
   ['hud', 'coach', 'bubble', 'clear', 'mistakes', 'reset', 'praise'].forEach(hide);
   renderTitle();
+  stage.setWorld(state.worldIdx);
+  stage.titlePose();
   show('title');
 }
 
@@ -568,6 +578,7 @@ function bindInput() {
   });
   // 旋屏/改窗口后重新贴合字号和位置
   window.addEventListener('resize', () => {
+    if (!$('title').classList.contains('hidden')) stage.titlePose();
     const el = $('bubble');
     if (!el || el.classList.contains('hidden')) return;
     fitBubbleText(el);
