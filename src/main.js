@@ -33,6 +33,11 @@ function load() {
     const s = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (!s) return;
     Object.assign(state, { stars: s.stars || 0, progress: s.progress || {}, cleared: s.cleared || [], mistakes: s.mistakes || {}, muted: !!s.muted, worldIdx: s.worldIdx || 0 });
+    // 旧存档里可能停在一个尚未解锁的关：先落到最后一个已解锁的关，标题页背景也才对
+    if (!worldUnlocked(state.worldIdx)) {
+      const open = WORLDS.map((_, i) => i).filter(worldUnlocked);
+      state.worldIdx = open.length ? open[open.length - 1] : 0;
+    }
   } catch { /* 忽略损坏的存档 */ }
 }
 function save() {
