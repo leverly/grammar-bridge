@@ -51,20 +51,38 @@ const audio = new AudioEngine();
 let stage;
 
 /* ───────── 标题页 ───────── */
+/** 第 1 关默认开放；之后每关要先通关上一关 */
+const worldUnlocked = (i) => i <= 0 || state.cleared.includes(i - 1) || state.cleared.includes(i);
+const unlockHint = (i) => `先通关「${WORLDS[i - 1] ? WORLDS[i - 1].name : '上一关'}」才能解锁这一关`;
+const LOCK_SVG = '<svg viewBox="0 0 24 24" class="lock-ico" aria-hidden="true"><rect x="5" y="10.6" width="14" height="10.4" rx="3"/><path d="M8.2 10.6V7.7a3.8 3.8 0 0 1 7.6 0v2.9"/></svg>';
+
 function renderTitle() {
   const grid = $('world-grid');
   grid.innerHTML = '';
+  // 存档里的选中关可能已失效（旧版本可以随便选），落回最后一个已解锁的关
+  if (!worldUnlocked(state.worldIdx)) {
+    const open = WORLDS.map((_, i) => i).filter(worldUnlocked);
+    state.worldIdx = open.length ? open[open.length - 1] : 0;
+  }
   WORLDS.forEach((w, i) => {
     const qs = worldQuestions(i);
     if (!qs.length) return;
     const t = THEMES[i];
     const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
     const done = Math.min(qs.length, state.progress[i] || 0);
+    const locked = !worldUnlocked(i);
     const card = document.createElement('button');
-    card.className = 'world-card' + (i === state.worldIdx ? ' active' : '');
-    card.innerHTML = `<div class="swatch" style="background:linear-gradient(${hex(t.skyTop)},${hex(t.skyHorizon)});--land:${hex(t.grass)}"></div>
-      <div class="wn">${w.name}</div><div class="wp">${done} / ${qs.length}</div>${state.cleared.includes(i) ? '<span class="done">通关</span>' : ''}`;
-    card.onclick = () => { audio.play('click'); state.worldIdx = i; renderTitle(); previewWorld(i); };
+    card.className = 'world-card' + (i === state.worldIdx ? ' active' : '') + (locked ? ' locked' : '');
+    card.setAttribute('aria-label', locked ? `${w.name}（未解锁）` : w.name);
+    card.innerHTML = `<div class="swatch" style="background:linear-gradient(${hex(t.skyTop)},${hex(t.skyHorizon)});--land:${hex(t.grass)}">${locked ? `<span class="lock-badge">${LOCK_SVG}</span>` : ''}</div>
+      <div class="wn">${w.name}</div><div class="wp">${locked ? '未解锁' : `${done} / ${qs.length}`}</div>${locked ? '' : state.cleared.includes(i) ? '<span class="done">通关</span>' : ''}`;
+    card.onclick = () => {
+      audio.play('click');
+      if (locked) { toast(unlockHint(i)); return; }
+      state.worldIdx = i;
+      renderTitle();
+      previewWorld(i);
+    };
     grid.appendChild(card);
   });
   $('mistake-count').textContent = Object.keys(state.mistakes).length;
@@ -72,6 +90,7 @@ function renderTitle() {
 }
 
 function previewWorld(i) {
+  if (!worldUnlocked(i)) return;
   if (stage.themeIdx !== i) stage.setWorld(i);
 }
 
@@ -79,7 +98,9 @@ function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 
 /* ───────── 游戏流程 ───────── */
-function startWorld(i, { queue = null, mode = 'world' } = {}) {
+function startWorld(i, { queue = null, mode = 'world', force = false } = {}) {
+  // 正常闯关必须先解锁；调试入口用 force: true 跳过
+  if (!force && mode === 'world' && !worldUnlocked(i)) { toast(unlockHint(i)); return; }
   audio.unlock();
   state.worldIdx = i;
   state.mode = mode;
@@ -428,7 +449,7 @@ async function boot() {
     const n = +(params.get('q') || qs[0].num);
     state.progress[w] = Math.max(0, qs.findIndex((q) => q.num === n));
     state.cleared = state.cleared.filter((x) => x !== w);
-    startWorld(w);
+    startWorld(w, { force: true });
   } else {
     openTitle();
   }
