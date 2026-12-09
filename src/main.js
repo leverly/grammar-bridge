@@ -162,6 +162,17 @@ function contextSide(q) {
   return 'before';
 }
 
+/** 按可用宽度缩放字号，保证情景句一行放下、不换行 */
+function fitBubbleText(el) {
+  el.style.fontSize = '';                        // 回到 CSS 的基础字号
+  const avail = Math.max(140, window.innerWidth - 20);
+  let size = parseFloat(getComputedStyle(el).fontSize) || 24;
+  for (let i = 0; i < 3 && el.offsetWidth > avail && size > 11; i++) {
+    size = Math.max(11, size * avail / el.offsetWidth * 0.98);
+    el.style.fontSize = `${size.toFixed(1)}px`;
+  }
+}
+
 function placeBubble() {
   const el = $('bubble');
   if (!el || el.classList.contains('hidden')) return;
@@ -195,7 +206,8 @@ function placeBubble() {
     else top = Math.max(minTop, coachTop - 8 - h);
   }
   top = Math.min(Math.max(top, minTop), Math.max(minTop, vh - h - 8));
-  const left = Math.round(Math.max(10, Math.min(vw - w - 10, cx - w / 2)));
+  // 左对齐到桥面句首，不再居中
+  const left = Math.round(Math.max(10, Math.min(vw - w - 10, anchored ? box.deck.left : (vw - w) / 2)));
   el.style.left = `${left}px`;
   el.style.top = `${Math.round(top)}px`;
   el.classList.toggle('docked', !anchored);
@@ -215,6 +227,7 @@ function setBubble(q, highlight) {
   }
   $('bubble-text').innerHTML = html;
   show('bubble');
+  fitBubbleText(el);
   placeBubble();
 }
 
@@ -397,6 +410,13 @@ function bindInput() {
     const map = { 1: 0, 2: 1, 3: 2, 4: 3, a: 0, b: 1, c: 2, d: 3 };
     if (k in map && state.playing) choose(map[k]);
     else if (k === 'h' && state.playing) revealClue();
+  });
+  // 旋屏/改窗口后重新贴合字号和位置
+  window.addEventListener('resize', () => {
+    const el = $('bubble');
+    if (!el || el.classList.contains('hidden')) return;
+    fitBubbleText(el);
+    placeBubble();
   });
   $('btn-start').onclick = () => { audio.play('click'); startWorld(state.worldIdx); };
   $('btn-menu').onclick = () => { audio.play('click'); openTitle(); };

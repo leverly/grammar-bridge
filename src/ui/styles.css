@@ -41,8 +41,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .combo.pop { animation: pop .35s; }
 @keyframes pop { 40% { transform: scale(1.18); } }
 
-/* 气泡：尺寸由文字决定，位置由 main.js 按桥面投影计算 */
-.bubble { position: fixed; z-index: 6; max-width: min(560px, calc(100vw - 32px)); background: #fff; border-radius: 18px; padding: 10px 16px; box-shadow: 0 8px 24px rgba(40,30,80,.18); font-family: var(--en); font-size: 20px; line-height: 1.28; color: #3b2a66; pointer-events: none; animation: bubbleIn .4s cubic-bezier(.2,.9,.3,1.3); word-break: break-word; }
+/* 气泡：尺寸由文字决定，位置由 main.js 按桥面投影计算；一行内左对齐，不换行 */
+.bubble { position: fixed; z-index: 6; white-space: nowrap; background: #fff; border-radius: 18px; padding: 10px 16px; box-shadow: 0 8px 24px rgba(40,30,80,.18); font-family: var(--en); font-size: 24px; line-height: 1.28; color: #3b2a66; pointer-events: none; animation: bubbleIn .4s cubic-bezier(.2,.9,.3,1.3); }
 .bubble::after { content: ""; position: absolute; left: var(--tail-x, 50%); bottom: -9px; width: 18px; height: 18px; background: #fff; transform: translateX(-50%) rotate(45deg); border-radius: 3px; }
 .bubble.docked::after { display: none; }
 /* 贴在桥面的情景句：描边 + 光晕更显眼；尾巴朝向桥（在下方时尾巴改到上沿） */
@@ -197,7 +197,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   .stars-chip { height: 40px; padding: 0 10px; font-size: 20px; }
   .star-ico { width: 24px; height: 24px; }
   .combo { height: 40px; padding: 0 10px; }
-  .bubble { font-size: 16px; max-width: 70vw; }
+  .bubble { font-size: 18px; }
   .coach { bottom: 10px; }
   .explain { padding: 12px 14px 11px; border-radius: 16px; font-size: 14.5px; }
   .explain .ex-mark { width: 22px; height: 22px; font-size: 14px; }
