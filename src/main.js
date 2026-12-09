@@ -12,6 +12,7 @@ const state = {
   stars: 0,
   progress: {},      // worldIdx -> 下一题序号
   cleared: [],
+  medals: {},        // worldIdx -> 最好星级（1-3）
   mistakes: {},      // qid -> 错误次数
   muted: false,
   worldIdx: 0,
@@ -19,20 +20,21 @@ const state = {
   qi: 0,
   mode: 'world',     // world | review
   locked: true,
-  combo: 1,
-  maxCombo: 1,
+  combo: 0,
+  maxCombo: 0,
   firstTry: 0,
   cracked: new Set(),
   triedWrong: false,
   disabled: new Set(),
   playing: false,
+  lastResult: null,  // 最近一次通关结算，供仪式页使用
 };
 
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (!s) return;
-    Object.assign(state, { stars: s.stars || 0, progress: s.progress || {}, cleared: s.cleared || [], mistakes: s.mistakes || {}, muted: !!s.muted, worldIdx: s.worldIdx || 0 });
+    Object.assign(state, { stars: s.stars || 0, progress: s.progress || {}, cleared: s.cleared || [], medals: s.medals || {}, mistakes: s.mistakes || {}, muted: !!s.muted, worldIdx: s.worldIdx || 0 });
     // 旧存档里可能停在一个尚未解锁的关：先落到最后一个已解锁的关，标题页背景也才对
     if (!worldUnlocked(state.worldIdx)) {
       const open = WORLDS.map((_, i) => i).filter(worldUnlocked);
@@ -43,7 +45,7 @@ function load() {
 function save() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      stars: state.stars, progress: state.progress, cleared: state.cleared, mistakes: state.mistakes, muted: state.muted, worldIdx: state.worldIdx,
+      stars: state.stars, progress: state.progress, cleared: state.cleared, medals: state.medals, mistakes: state.mistakes, muted: state.muted, worldIdx: state.worldIdx,
     }));
   } catch { /* 存储已满时忽略 */ }
 }
@@ -60,6 +62,8 @@ let stage;
 const worldUnlocked = (i) => i <= 0 || state.cleared.includes(i - 1) || state.cleared.includes(i);
 const unlockHint = (i) => `先通关「${WORLDS[i - 1] ? WORLDS[i - 1].name : '上一关'}」才能解锁这一关`;
 const LOCK_SVG = '<svg viewBox="0 0 24 24" class="lock-ico" aria-hidden="true"><rect x="5" y="10.6" width="14" height="10.4" rx="3"/><path d="M8.2 10.6V7.7a3.8 3.8 0 0 1 7.6 0v2.9"/></svg>';
+const MEDAL_SVG = '<svg viewBox="0 0 24 24" class="medal-ico" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M8.8 8.4 7 2h3.2l1.8 3.8L13.8 2H17l-1.8 6.4"/><path d="M12 11.2l.85 1.7 1.9.3-1.4 1.3.35 1.9-1.7-.95-1.7.95.35-1.9-1.4-1.3 1.9-.3z"/></svg>';
+const medalTag = (tier) => `<span class="medal-badge tier${tier}" aria-label="${tier === 3 ? '金牌' : tier === 2 ? '银牌' : '铜牌'}勋章">${MEDAL_SVG}</span>`;
 
 function renderTitle() {
   const grid = $('world-grid');
@@ -80,7 +84,7 @@ function renderTitle() {
     card.className = 'world-card' + (i === state.worldIdx ? ' active' : '') + (locked ? ' locked' : '');
     card.setAttribute('aria-label', locked ? `${w.name}（未解锁）` : w.name);
     card.innerHTML = `<div class="swatch" style="background:linear-gradient(${hex(t.skyTop)},${hex(t.skyHorizon)});--land:${hex(t.grass)}">${locked ? `<span class="lock-badge">${LOCK_SVG}</span>` : ''}</div>
-      <div class="wn">${w.name}</div><div class="wp">${locked ? '未解锁' : `${done} / ${qs.length}`}</div>${locked ? '' : state.cleared.includes(i) ? '<span class="done">通关</span>' : ''}`;
+      <div class="wn">${w.name}</div><div class="wp">${locked ? '未解锁' : `${done} / ${qs.length}`}</div>${locked ? '' : state.medals[i] ? medalTag(state.medals[i]) : state.cleared.includes(i) ? '<span class="done">通关</span>' : ''}`;
     card.onclick = () => {
       audio.play('click');
       if (locked) { toast(unlockHint(i)); return; }
@@ -99,8 +103,8 @@ function previewWorld(i) {
   if (stage.themeIdx !== i) stage.setWorld(i);
 }
 
-function show(id) { $(id).classList.remove('hidden'); }
-function hide(id) { $(id).classList.add('hidden'); }
+function show(id) { const el = typeof id === 'string' ? $(id) : id; el.classList.remove('hidden'); }
+function hide(id) { const el = typeof id === 'string' ? $(id) : id; el.classList.add('hidden'); }
 
 /* ───────── 游戏流程 ───────── */
 function startWorld(i, { queue = null, mode = 'world', force = false } = {}) {
@@ -117,12 +121,20 @@ function startWorld(i, { queue = null, mode = 'world', force = false } = {}) {
   }
   state.queue = all;
   state.qi = start;
-  state.combo = 1;
-  state.maxCombo = 1;
+  state.combo = 0;
+  state.maxCombo = 0;
   state.firstTry = 0;
   state.cracked = new Set();
   state.playing = true;
-  ['title', 'clear', 'mistakes', 'reset'].forEach(hide);
+  state.lastResult = null;
+  ['title', 'clear', 'mistakes', 'reset', 'praise'].forEach(hide);
+  // 重置通关仪式，下一次结算从统计页开始
+  $('clear-stage').classList.remove('out');
+  $('clear').classList.remove('ceremony-mode');
+  hide('ceremony');
+  hide('unlock-card');
+  hide('btn-ceremony-next');
+  clearCeremonyTimers();
   show('hud');
   hide('coach');
   stage.setWorld(i);
@@ -231,6 +243,43 @@ function setBubble(q, highlight) {
   placeBubble();
 }
 
+/* 正向鼓励：答对时给一句短反馈，连击越高越有仪式感 */
+const PRAISE_MAIN = ['漂亮！', '答对啦！', '稳！', '真棒！', '就是它！', '严丝合缝！', '这一板漂亮！', '语法小能手！'];
+const PRAISE_SUB = ['桥又稳了一点', '狐狸偷偷给你点赞', '猫头鹰推了推眼镜', '句子更完整了', '断口补上了', '听，木头卡紧的声音'];
+let praiseTimer = 0;
+let praiseHideTimer = 0;
+let lastPraiseIdx = -1;
+
+function sayPraise(main, sub = '') {
+  const el = $('praise');
+  $('praise-main').textContent = main;
+  const subEl = $('praise-sub');
+  subEl.textContent = sub;
+  subEl.classList.toggle('hidden', !sub);
+  el.classList.remove('hidden', 'on');
+  void el.offsetWidth;
+  el.classList.add('on');
+  clearTimeout(praiseTimer);
+  clearTimeout(praiseHideTimer);
+  praiseTimer = setTimeout(() => {
+    el.classList.remove('on');
+    praiseHideTimer = setTimeout(() => hide('praise'), 220);
+  }, 1150);
+}
+
+function praiseAnswer() {
+  if (state.triedWrong) return sayPraise('补上了！', '这块木板终于稳稳卡住');
+  const c = state.combo;
+  if (c >= 9) return sayPraise('满格连击！', '桥梁大师就是你');
+  if (c >= 8) return sayPraise('8 连击！', '猫头鹰起立鼓掌');
+  if (c >= 5) return sayPraise('5 连击！', '越修越顺');
+  if (c >= 3) return sayPraise('3 连击！', '手感来了');
+  let i = Math.floor(Math.random() * PRAISE_MAIN.length);
+  if (PRAISE_MAIN.length > 1 && i === lastPraiseIdx) i = (i + 1) % PRAISE_MAIN.length;
+  lastPraiseIdx = i;
+  sayPraise(PRAISE_MAIN[i], PRAISE_SUB[(i + state.firstTry) % PRAISE_SUB.length]);
+}
+
 async function choose(idx) {
   const q = state.queue[state.qi];
   if (!q || state.locked || state.disabled.has(idx) || idx < 0 || idx >= q.options.length) return;
@@ -251,12 +300,13 @@ async function choose(idx) {
     if (state.mode === 'world') state.progress[state.worldIdx] = Math.max(state.progress[state.worldIdx] || 0, state.qi + 1);
     save();
     updateHud(true);
+    praiseAnswer();
     await stage.answer(idx, true, state.combo);
     state.qi += 1;
     nextQuestion();
   } else {
     state.triedWrong = true;
-    state.combo = 1;
+    state.combo = 0;
     state.cracked.add(q.id);
     state.mistakes[q.id] = (state.mistakes[q.id] || 0) + 1;
     state.disabled.add(idx);
@@ -283,7 +333,8 @@ function showExplain(q, idx) {
   el.innerHTML = `<div class="ex-meta">#${q.num} · ${escapeHtml(q.tag || '语法')}</div>
     <div class="ex-head"><span class="ex-mark">✕</span><span class="ex-title">这块木板撑不住</span><span class="ex-wrong">${escapeHtml(q.options[idx])}</span></div>
     <div class="ex-clues"><span class="ex-label">线索词</span>${clues || '<span class="chip">读全句找找看</span>'}</div>
-    <div class="ex-why">${escapeHtml(q.hint || '')}</div>`;
+    <div class="ex-why">${escapeHtml(q.hint || '')}</div>
+    <div class="ex-cheer">线索词已经亮起来了，再试一次。</div>`;
   show('coach');
 }
 
@@ -315,14 +366,35 @@ function finishWorld() {
   state.playing = false;
   hide('bubble');
   hide('coach');
+  hide('praise');
   const n = state.queue.length;
   const acc = n ? state.firstTry / n : 0;
-  if (state.mode === 'world' && !state.cleared.includes(state.worldIdx)) state.cleared.push(state.worldIdx);
+  const starCount = acc >= 0.9 ? 3 : acc >= 0.7 ? 2 : 1;
+  const worldIdx = state.worldIdx;
+  const prevMedal = state.medals[worldIdx] || 0;
+  const isRecord = state.mode === 'world' && starCount > prevMedal;
+  if (state.mode === 'world') {
+    if (!state.cleared.includes(worldIdx)) state.cleared.push(worldIdx);
+    if (isRecord) state.medals[worldIdx] = starCount;
+  }
+  const nextIdx = worldIdx + 1;
+  const hasNext = state.mode === 'world' && nextIdx < WORLDS.length;
+  const nextWasLocked = hasNext && !state.cleared.includes(nextIdx);
+  state.lastResult = { worldIdx, stars: starCount, acc, maxCombo: state.maxCombo, cracked: state.cracked.size, isRecord, prevMedal, nextIdx, hasNext, nextWasLocked };
   save();
+
+  // 下一次结算从统计页开始
+  $('clear-stage').classList.remove('out');
+  show('clear-stage');
+  $('clear').classList.remove('ceremony-mode');
+  hide('ceremony');
+  hide('unlock-card');
+  hide('btn-ceremony-next');
+  clearCeremonyTimers();
+
   stage.celebrate();
   audio.play('levelComplete');
-  $('clear-title').textContent = state.mode === 'review' ? '裂纹桥全部加固！' : `${WORLDS[state.worldIdx].name} 通关！`;
-  const starCount = acc >= 0.9 ? 3 : acc >= 0.7 ? 2 : 1;
+  $('clear-title').textContent = state.mode === 'review' ? '裂纹桥全部加固！' : `${WORLDS[worldIdx].name} 通关！`;
   const starSvg = (on) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg>`;
   $('clear-stars').innerHTML = [0, 1, 2].map((i) => starSvg(i < starCount)).join('');
   [0, 1, 2].forEach((i) => i < starCount && setTimeout(() => audio.play('star', { index: i }), 300 + i * 200));
@@ -330,9 +402,89 @@ function finishWorld() {
   $('clear-combo').textContent = state.maxCombo;
   $('clear-cracked').textContent = state.cracked.size;
   $('btn-reinforce').classList.toggle('hidden', state.cracked.size === 0);
-  const nextIdx = (state.worldIdx + 1) % WORLDS.length;
-  $('btn-next').textContent = state.mode === 'review' ? '回到地图' : `下一关：${WORLDS[nextIdx].name}`;
+  $('btn-next').textContent = state.mode === 'review'
+    ? '回到地图'
+    : hasNext
+      ? (isRecord ? '领取桥梁勋章' : '查看桥梁勋章')
+      : '领取终极勋章';
   setTimeout(() => show('clear'), 1400);
+}
+
+/* ───────── 通关仪式：授勋 → 解锁下一关 ───────── */
+let ceremonyTimers = [];
+const TIER_NAMES = { 1: '铜桥勋章', 2: '银桥勋章', 3: '金桥勋章' };
+
+function clearCeremonyTimers() {
+  ceremonyTimers.forEach(clearTimeout);
+  ceremonyTimers = [];
+}
+function ceremonyLater(fn, ms) {
+  ceremonyTimers.push(setTimeout(fn, ms));
+}
+
+function startCeremony() {
+  const r = state.lastResult;
+  if (!r || state.mode !== 'world') return;
+  if (!$('ceremony').classList.contains('hidden')) return;
+  const w = WORLDS[r.worldIdx];
+  // 勋章展示历史最好成绩；低于纪录的重玩不降级
+  const bestStars = Math.max(r.stars, r.prevMedal || 0);
+  const tier = bestStars >= 3 ? 'gold' : bestStars >= 2 ? 'silver' : 'bronze';
+  const tierName = TIER_NAMES[bestStars];
+  $('clear-stage').classList.add('out');
+  ceremonyLater(() => hide('clear-stage'), 340);
+  $('clear').classList.add('ceremony-mode');
+  const mw = $('medal-wrap');
+  mw.classList.remove('tier-gold', 'tier-silver', 'tier-bronze');
+  mw.classList.add(`tier-${tier}`);
+  $('cer-kicker').textContent = r.prevMedal > 0 ? (r.isRecord ? '刷新纪录' : '再次修通') : '获得';
+  $('cer-honor').textContent = w.honor || `${w.name}修桥师`;
+  $('cer-medal').textContent = r.isRecord ? `${tierName} · ${r.stars} 星通关` : `${tierName} · 最高 ${bestStars} 星`;
+  $('cer-desc').textContent = r.stars >= 3
+    ? `一次修好 ${Math.round(r.acc * 100)}%，这条桥经得起任何风雨。`
+    : r.stars >= 2
+      ? `稳扎稳打，${Math.round(r.acc * 100)}% 的桥一次就搭好。`
+      : '桥修通了！每一次尝试，都让木板更稳一点。';
+  const medalChip = r.isRecord
+    ? `<span class="cer-chip new"><b>+1</b> 枚${tierName}</span>`
+    : `<span class="cer-chip"><b>${r.stars}</b> 星 · 最高勋章已保留</span>`;
+  $('cer-chips').innerHTML = `${medalChip}<span class="cer-chip">最高连击 <b>x${r.maxCombo}</b></span><span class="cer-chip">星星总数 <b>${state.stars}</b></span>`;
+  show('ceremony');
+  audio.duckMusic(3.2);
+  audio.play('fanfare');
+  ceremonyLater(() => [0, 1, 2].forEach((i) => i < r.stars && audio.play('star', { index: i })), 280);
+  ceremonyLater(() => audio.play('chime'), 1050);
+  ceremonyLater(revealUnlock, 1250);
+  stage.celebrate();
+}
+
+function revealUnlock() {
+  const r = state.lastResult;
+  if (!r) return;
+  const card = $('unlock-card');
+  card.classList.remove('hidden', 'final');
+  const swatch = $('unlock-swatch');
+  const btn = $('btn-ceremony-next');
+  if (r.hasNext) {
+    const n = r.nextIdx;
+    const t = THEMES[n];
+    const hex = (v) => `#${v.toString(16).padStart(6, '0')}`;
+    swatch.style.cssText = `--land:${hex(t.grass)};background:linear-gradient(${hex(t.skyTop)},${hex(t.skyHorizon)})`;
+    $('unlock-label').textContent = r.nextWasLocked ? '新关卡已解锁' : '下一关已开放';
+    $('unlock-name').textContent = WORLDS[n].name;
+    $('unlock-topic').textContent = WORLDS[n].topic || WORLDS[n].subtitle;
+    btn.textContent = `进入 ${WORLDS[n].name}`;
+  } else {
+    card.classList.add('final');
+    swatch.style.cssText = 'background:linear-gradient(135deg,#ffd35c,#7ce0c3 45%,#8fb8ff 70%,#ff9ecb)';
+    $('unlock-label').textContent = '全部桥梁点亮';
+    $('unlock-name').textContent = '彩虹桥 · 全线贯通';
+    $('unlock-topic').textContent = '100 道题全部完成';
+    btn.textContent = '回到桥梁地图';
+  }
+  show(btn);
+  audio.play('unlock');
+  stage.celebrate();
 }
 
 function renderMistakes() {
@@ -351,7 +503,8 @@ function renderMistakes() {
 function openTitle() {
   state.playing = false;
   state.locked = true;
-  ['hud', 'coach', 'bubble', 'clear', 'mistakes', 'reset'].forEach(hide);
+  clearCeremonyTimers();
+  ['hud', 'coach', 'bubble', 'clear', 'mistakes', 'reset', 'praise'].forEach(hide);
   renderTitle();
   show('title');
 }
@@ -361,12 +514,14 @@ function resetAll() {
   state.stars = 0;
   state.progress = {};
   state.cleared = [];
+  state.medals = {};
   state.mistakes = {};
   state.cracked = new Set();
-  state.combo = 1;
-  state.maxCombo = 1;
+  state.combo = 0;
+  state.maxCombo = 0;
   state.firstTry = 0;
   state.worldIdx = 0;
+  state.lastResult = null;
   save();
   stage.setWorld(0);
   openTitle();
@@ -430,7 +585,14 @@ function bindInput() {
   $('btn-next').onclick = () => {
     audio.play('click');
     if (state.mode === 'review') return openTitle();
-    startWorld((state.worldIdx + 1) % WORLDS.length);
+    startCeremony();
+  };
+  $('btn-ceremony-next').onclick = () => {
+    audio.play('click');
+    const r = state.lastResult;
+    if (!r) return openTitle();
+    if (r.hasNext) startWorld(r.nextIdx);
+    else openTitle();
   };
   $('btn-reinforce').onclick = () => {
     const qs = [...state.cracked].map(qById).filter(Boolean);

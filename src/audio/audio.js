@@ -17,6 +17,8 @@ export const SOUND_NAMES = [
   'levelComplete',
   'star',
   'whoop',
+  'fanfare',
+  'unlock',
 ];
 
 export const SOUND_DURATIONS = {
@@ -36,6 +38,8 @@ export const SOUND_DURATIONS = {
   levelComplete: 2.8,
   star: 1.4,
   whoop: 0.66,
+  fanfare: 3.0,
+  unlock: 1.5,
 };
 
 const THEMES = [
@@ -418,6 +422,50 @@ export function renderSound(ctx, destination, name, opts = {}) {
         release: 0.23,
       });
       break;
+    case 'fanfare': {
+      // 两下鼓点、上行号角、收束和弦、尾部星铃
+      [0, 0.16].forEach((at, i) => {
+        noiseSweep(ctx, destination, start + at, 0.22, 0.085 - i * 0.02, {
+          filterType: 'lowpass',
+          startFrequency: 320,
+          endFrequency: 120,
+          q: 0.7,
+          attack: 0.002,
+          release: 0.18,
+        });
+      });
+      [60, 64, 67, 72].forEach((midi, i) => {
+        tone(ctx, destination, midiToHz(midi) * pitch, start + i * 0.1, 0.36, 0.06, {
+          attack: 0.01,
+          release: 0.24,
+        });
+      });
+      [72, 76, 79, 84, 88].forEach((midi, i) => {
+        const at = start + 0.55 + i * 0.025;
+        const hz = midiToHz(midi) * pitch;
+        tone(ctx, destination, hz, at, 1.9, 0.05, { attack: 0.05, release: 1.1 });
+        tone(ctx, destination, hz * 2.005, at, 1.2, 0.011, { attack: 0.03, release: 0.9 });
+      });
+      [96, 100, 103].forEach((midi, i) => {
+        tone(ctx, destination, midiToHz(midi) * pitch, start + 1.25 + i * 0.18, 0.55, 0.02, { attack: 0.004, release: 0.45 });
+      });
+      break;
+    }
+    case 'unlock': {
+      noiseSweep(ctx, destination, start, 0.28, 0.09, {
+        filterType: 'bandpass',
+        startFrequency: 600,
+        endFrequency: 2400,
+        q: 0.6,
+        attack: 0.03,
+        release: 0.2,
+      });
+      [67, 71, 74, 79].forEach((midi, i) => {
+        tone(ctx, destination, midiToHz(midi) * pitch, start + 0.18 + i * 0.1, 0.5, 0.06, { attack: 0.004, release: 0.4 });
+      });
+      tone(ctx, destination, 1568 * pitch, start + 0.58, 0.9, 0.025, { attack: 0.003, release: 0.8 });
+      break;
+    }
     default:
       return false;
   }

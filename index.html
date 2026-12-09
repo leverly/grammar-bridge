@@ -55,21 +55,59 @@
 
 <!-- 过关 -->
 <section id="clear" class="overlay hidden">
-  <div class="modal-card">
-    <div class="modal-kicker">桥梁全部修通</div>
-    <h2 id="clear-title">晨曦草桥 通关！</h2>
-    <div class="clear-stars" id="clear-stars"></div>
-    <div class="stat-row">
-      <div class="stat"><b id="clear-acc">0%</b><span>一次修好</span></div>
-      <div class="stat"><b id="clear-combo">0</b><span>最高连击</span></div>
-      <div class="stat"><b id="clear-cracked">0</b><span>裂纹桥</span></div>
+  <div class="modal-card clear-card">
+    <div id="clear-stage" class="clear-stage">
+      <div class="modal-kicker">桥梁全部修通</div>
+      <h2 id="clear-title">晨曦草桥 通关！</h2>
+      <div class="clear-stars" id="clear-stars"></div>
+      <div class="stat-row">
+        <div class="stat"><b id="clear-acc">0%</b><span>一次修好</span></div>
+        <div class="stat"><b id="clear-combo">0</b><span>最高连击</span></div>
+        <div class="stat"><b id="clear-cracked">0</b><span>裂纹桥</span></div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-reinforce" class="soft-btn">加固本关裂纹桥</button>
+        <button id="btn-next" class="big-btn">下一关</button>
+      </div>
     </div>
-    <div class="modal-actions">
-      <button id="btn-reinforce" class="soft-btn">加固本关裂纹桥</button>
-      <button id="btn-next" class="big-btn">下一关</button>
+
+    <!-- 通关仪式：勋章 → 解锁下一关 -->
+    <div id="ceremony" class="ceremony hidden">
+      <div class="ceremony-rays" aria-hidden="true"></div>
+      <div id="medal-wrap" class="medal-wrap tier-gold">
+        <svg viewBox="0 0 160 180" class="medal" aria-hidden="true">
+          <path class="ribbon ribbon-l" d="M40 2 L76 72 L56 92 L20 20 Z"/>
+          <path class="ribbon ribbon-r" d="M120 2 L84 72 L104 92 L140 20 Z"/>
+          <circle class="medal-disc" cx="80" cy="112" r="53"/>
+          <circle class="medal-ring" cx="80" cy="112" r="43"/>
+          <path class="medal-bridge" d="M48 126 Q80 92 112 126"/>
+          <path class="medal-deck" d="M44 133 H116"/>
+          <path class="medal-star" d="M80 96 l5.6 11.4 12.6 1.8-9.1 8.9 2.1 12.5-11.2-5.9-11.2 5.9 2.1-12.5-9.1-8.9 12.6-1.8z"/>
+        </svg>
+        <span class="medal-shine" aria-hidden="true"></span>
+      </div>
+      <div id="cer-kicker" class="cer-kicker">获得</div>
+      <h3 id="cer-honor" class="cer-honor">晨光引路人</h3>
+      <p id="cer-medal" class="cer-medal">金桥勋章 · 3 星通关</p>
+      <p id="cer-desc" class="cer-desc"></p>
+      <div id="cer-chips" class="cer-chips"></div>
+      <div id="unlock-card" class="unlock-card hidden">
+        <div class="unlock-top">
+          <svg viewBox="0 0 24 24" class="unlock-ico" aria-hidden="true"><path d="M8 10V7a4 4 0 0 1 7.4-2M6.5 10h11a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z"/></svg>
+          <span id="unlock-label">新关卡已解锁</span>
+        </div>
+        <div class="unlock-world">
+          <span id="unlock-swatch" class="unlock-swatch"></span>
+          <div class="unlock-text"><b id="unlock-name">晴空石桥</b><small id="unlock-topic">期末复习 21–40 题</small></div>
+        </div>
+      </div>
+      <button id="btn-ceremony-next" class="big-btn ceremony-next hidden">进入 晴空石桥</button>
     </div>
   </div>
 </section>
+
+<!-- 正向鼓励 -->
+<div id="praise" class="praise hidden"><div id="praise-main" class="praise-main"></div><div id="praise-sub" class="praise-sub"></div></div>
 
 <!-- 错题本 -->
 <section id="mistakes" class="overlay hidden">
