@@ -331,8 +331,8 @@ export class Stage {
     const coach = document.getElementById('coach');
     const bubble = document.getElementById('bubble');
     const hudBottom = hud && !hud.classList.contains('hidden') ? hud.getBoundingClientRect().bottom : 0;
-    // 解析卡只在选错时出现；隐藏时也给底部留同样一块位置，免得卡片一出现镜头就跳
-    const coachTop = coach && !coach.classList.contains('hidden') ? coach.getBoundingClientRect().top : vh - 110;
+    // 解析卡只在选错时出现；隐藏时也按它的大致高度预留底部位置，免得卡片一出现镜头就跳
+    const coachTop = coach && !coach.classList.contains('hidden') ? coach.getBoundingClientRect().top : vh - 160;
     let top = Math.max(96, hudBottom + 10);
     // 3D 题干不进到顶部气泡下面（气泡自己定位时跳过这一步，否则两边互相追）
     if (!skipBubble && bubble && !bubble.classList.contains('hidden')) {

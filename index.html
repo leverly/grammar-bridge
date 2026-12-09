@@ -48,8 +48,8 @@
     <div class="title-actions">
       <button id="btn-start" class="big-btn">开始冒险</button>
       <button id="btn-mistakes" class="soft-btn">裂纹桥错题本 <b id="mistake-count">0</b></button>
-      <button id="btn-import" class="link-btn">导入我的题库</button>
     </div>
+    <button id="btn-reset" class="link-btn reset-link">清空重来一次</button>
   </div>
 </section>
 
@@ -85,19 +85,15 @@
   </div>
 </section>
 
-<!-- 导入 -->
-<section id="import" class="overlay hidden">
-  <div class="modal-card wide">
-    <div class="modal-head">
-      <h2>导入题库</h2>
-      <button class="icon-btn close" data-close="import" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </div>
-    <p class="hint-text">每行一题：<code>句子(空格用 ___) | 选项;选项;选项;选项 | 答案 | 线索词,线索词 | 解析 | 考点</code>，也支持 JSON 数组。</p>
-    <textarea id="import-text" spellcheck="false"></textarea>
-    <p id="import-error" class="error"></p>
+<!-- 清空重来确认 -->
+<section id="reset" class="overlay hidden">
+  <div class="modal-card">
+    <div class="modal-kicker warn">重新开始</div>
+    <h2>清空全部作答？</h2>
+    <p class="reset-note">五关的进度、星星和裂纹桥错题本都会清零，从第 1 关重新出发。</p>
     <div class="modal-actions">
-      <button id="btn-import-reset" class="soft-btn">恢复内置 100 题</button>
-      <button id="btn-import-go" class="big-btn">导入并开始</button>
+      <button id="btn-reset-cancel" class="soft-btn">再想想</button>
+      <button id="btn-reset-go" class="big-btn danger">清空并重新开始</button>
     </div>
   </div>
 </section>

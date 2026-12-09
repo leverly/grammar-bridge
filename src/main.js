@@ -1,7 +1,7 @@
 import { Stage } from './world/stage.js';
 import { THEMES } from './world/themes.js';
 import { AudioEngine } from './audio/audio.js';
-import { WORLDS, DEFAULT_QUESTIONS, SAMPLE_IMPORT_TEMPLATE, parseImportedQuestions } from './data/questions.js';
+import { WORLDS, DEFAULT_QUESTIONS } from './data/questions.js';
 
 const STORAGE_KEY = 'grammar_bridge_v3';
 const $ = (id) => document.getElementById(id);
@@ -9,7 +9,6 @@ const params = new URLSearchParams(location.search);
 
 const state = {
   questions: DEFAULT_QUESTIONS,
-  imported: false,
   stars: 0,
   progress: {},      // worldIdx -> 下一题序号
   cleared: [],
@@ -33,14 +32,12 @@ function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (!s) return;
-    if (Array.isArray(s.questions) && s.questions.length) { state.questions = s.questions; state.imported = true; }
     Object.assign(state, { stars: s.stars || 0, progress: s.progress || {}, cleared: s.cleared || [], mistakes: s.mistakes || {}, muted: !!s.muted, worldIdx: s.worldIdx || 0 });
   } catch { /* 忽略损坏的存档 */ }
 }
 function save() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      questions: state.imported ? state.questions : null,
       stars: state.stars, progress: state.progress, cleared: state.cleared, mistakes: state.mistakes, muted: state.muted, worldIdx: state.worldIdx,
     }));
   } catch { /* 存储已满时忽略 */ }
@@ -99,7 +96,7 @@ function startWorld(i, { queue = null, mode = 'world' } = {}) {
   state.firstTry = 0;
   state.cracked = new Set();
   state.playing = true;
-  ['title', 'clear', 'mistakes', 'import'].forEach(hide);
+  ['title', 'clear', 'mistakes', 'reset'].forEach(hide);
   show('hud');
   hide('coach');
   stage.setWorld(i);
@@ -202,9 +199,10 @@ function sentenceHtml(q, idx) {
 function showExplain(q, idx) {
   const el = $('coach-explain');
   const clues = (q.clues || []).map((c) => `<span class="chip">${escapeHtml(c)}</span>`).join('');
-  el.innerHTML = `<div class="head bad">#${q.num} · ${escapeHtml(q.tag || '语法')} — 这块木板撑不住：<span class="en">${escapeHtml(q.options[idx])}</span> ✗</div>`
-    + (clues ? `<div class="clues">线索词 ${clues}</div>` : '')
-    + `<div class="why">${escapeHtml(q.hint || '')}</div>`;
+  el.innerHTML = `<div class="ex-meta">#${q.num} · ${escapeHtml(q.tag || '语法')}</div>
+    <div class="ex-head"><span class="ex-mark">✕</span><span class="ex-title">这块木板撑不住</span><span class="ex-wrong">${escapeHtml(q.options[idx])}</span></div>
+    <div class="ex-clues"><span class="ex-label">线索词</span>${clues || '<span class="chip">读全句找找看</span>'}</div>
+    <div class="ex-why">${escapeHtml(q.hint || '')}</div>`;
   show('coach');
 }
 
@@ -272,9 +270,26 @@ function renderMistakes() {
 function openTitle() {
   state.playing = false;
   state.locked = true;
-  ['hud', 'coach', 'bubble', 'clear', 'mistakes', 'import'].forEach(hide);
+  ['hud', 'coach', 'bubble', 'clear', 'mistakes', 'reset'].forEach(hide);
   renderTitle();
   show('title');
+}
+
+/* ───────── 清空全部作答 ───────── */
+function resetAll() {
+  state.stars = 0;
+  state.progress = {};
+  state.cleared = [];
+  state.mistakes = {};
+  state.cracked = new Set();
+  state.combo = 1;
+  state.maxCombo = 1;
+  state.firstTry = 0;
+  state.worldIdx = 0;
+  save();
+  stage.setWorld(0);
+  openTitle();
+  toast('进度已清空，从第 1 关重新出发');
 }
 
 let toastTimer = 0;
@@ -310,7 +325,6 @@ function bindInput() {
     if (stage.pickOwl(e.clientX, e.clientY)) revealClue();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'TEXTAREA') return;
     const k = e.key.toLowerCase();
     const map = { 1: 0, 2: 1, 3: 2, 4: 3, a: 0, b: 1, c: 2, d: 3 };
     if (k in map && state.playing) choose(map[k]);
@@ -339,26 +353,9 @@ function bindInput() {
     const qs = Object.keys(state.mistakes).map(qById).filter(Boolean);
     if (qs.length) startWorld(qs[0].world, { queue: qs, mode: 'review' });
   };
-  $('btn-import').onclick = () => { $('import-text').value = SAMPLE_IMPORT_TEMPLATE; $('import-error').textContent = ''; show('import'); };
-  $('btn-import-go').onclick = () => {
-    try {
-      state.questions = parseImportedQuestions($('import-text').value).map((q, i) => ({ ...q, id: q.id || `imp${i + 1}` }));
-      state.imported = true;
-      state.progress = {}; state.cleared = []; state.mistakes = {};
-      save();
-      startWorld(0);
-    } catch (err) {
-      $('import-error').textContent = err.message;
-    }
-  };
-  $('btn-import-reset').onclick = () => {
-    state.questions = DEFAULT_QUESTIONS;
-    state.imported = false;
-    state.progress = {}; state.cleared = []; state.mistakes = {};
-    save();
-    hide('import');
-    renderTitle();
-  };
+  $('btn-reset').onclick = () => { audio.play('click'); show('reset'); };
+  $('btn-reset-cancel').onclick = () => { audio.play('click'); hide('reset'); };
+  $('btn-reset-go').onclick = () => { audio.play('click'); resetAll(); };
   document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => hide(b.dataset.close)));
 }
 
