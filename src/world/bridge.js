@@ -245,8 +245,8 @@ export class Bridge {
   }
 
   _layoutOptions() {
-    const gapCenter = this.gaps.reduce((s, g) => s + g.x, 0) / this.gaps.length;
-    const center = THREE.MathUtils.clamp(gapCenter, this.x0 + 3, this.x1 - 3);
+    // 选项以桥面正中为轴：和桥一样居中，和桥面上下对齐，镜头构图也左右对称
+    const center = (this.x0 + this.x1) / 2;
     const ws = this.options.map((o) => o.w);
     const total = ws.reduce((a, b) => a + b, 0) + 0.5 * (ws.length - 1);
     // 竖屏一行放一个选项，用足竖直空间；否则宽选项拆两行
@@ -259,8 +259,9 @@ export class Bridge {
     const pitch = stacked ? 1.12 : 1.35;
     const top = stacked ? -2.3 : -2.75;
     rows.forEach((row, ri) => {
+      // 每一行各自居中：两行时长短不一也不会偏向一侧
       const rw = row.reduce((s, i) => s + ws[i], 0) + 0.5 * (row.length - 1);
-      let x = (rows.length === 1 ? center : Math.max(center, this.x0 + rw / 2)) - rw / 2;
+      let x = center - rw / 2;
       row.forEach((i) => {
         const o = this.options[i];
         o.home.set(x + o.w / 2, top - ri * pitch, OPTION_Z);
@@ -449,11 +450,13 @@ export class Bridge {
     return all.length * 110 + 700;
   }
 
-  /** 线索词块发橙光 */
+  /** 线索词块发橙光；线索落在情景句里时（桥面没有线索词），让缺口也亮起来，别让玩家点了没有任何反馈 */
   highlightClues(on = true) {
+    let any = false;
     this.blocks.forEach((b) => {
-      if (b.isClue) b.clueOn = on;
+      if (b.isClue) { b.clueOn = on; any = true; }
     });
+    this.hintGap = on && !any;
   }
 
   clueBlocks() {
@@ -503,13 +506,21 @@ export class Bridge {
         o.badge.material.opacity = 0.35;
       }
     });
-    // 缺口呼吸
-    this.gaps.forEach((g) => {
-      if (g.ghost.visible && g.ghost.material.opacity > 0.99) g.ghost.material.color.setScalar(0.85 + Math.sin(this.time * 4) * 0.15);
-    });
     // 线索块脉冲
     this.blocks.forEach((b) => {
       if (b.clueOn) b.setGlow(0.5 + Math.sin(this.time * 5) * 0.18, 0xff8a1f);
+    });
+    // 线索只在情景句里：让缺口木框发橙光（提示「答案要补的就是这里」）
+    this.gaps.forEach((g) => {
+      if (!g.ghost.visible) return;
+      if (this.hintGap) {
+        const k = 0.5 + Math.sin(this.time * 5) * 0.35;
+        g.ghost.material.color.setRGB(1, 0.62 + k * 0.3, 0.1);
+        g.ghostBox.material.color.setRGB(1, 0.55, 0.12);
+      } else if (g.ghost.material.opacity > 0.99) {
+        g.ghost.material.color.setScalar(0.85 + Math.sin(this.time * 4) * 0.15);
+        g.ghostBox.material.color.setHex(0xbfe8ff);
+      }
     });
   }
 

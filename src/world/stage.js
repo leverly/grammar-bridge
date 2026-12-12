@@ -52,6 +52,74 @@ function buildOwl() {
   return g;
 }
 
+/** 猫头鹰博士头顶的小灯泡：表示「点我可以提示」 */
+function makeOwlHintSprite() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  // 光晕
+  const halo = ctx.createRadialGradient(64, 62, 6, 64, 62, 56);
+  halo.addColorStop(0, 'rgba(255,226,120,.55)');
+  halo.addColorStop(0.6, 'rgba(255,206,80,.22)');
+  halo.addColorStop(1, 'rgba(255,196,60,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(64, 62, 56, 0, Math.PI * 2);
+  ctx.fill();
+  // 光芒
+  ctx.strokeStyle = 'rgba(255,214,90,.95)';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  for (const a of [-2.42, -1.57, -0.72]) {
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(a) * 30, 60 + Math.sin(a) * 30);
+    ctx.lineTo(64 + Math.cos(a) * 42, 60 + Math.sin(a) * 42);
+    ctx.stroke();
+  }
+  // 灯泡玻璃
+  const glass = ctx.createLinearGradient(40, 34, 88, 84);
+  glass.addColorStop(0, '#fffdf0');
+  glass.addColorStop(0.55, '#ffe07a');
+  glass.addColorStop(1, '#ffb52e');
+  ctx.fillStyle = glass;
+  ctx.strokeStyle = '#a9640c';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(64, 58, 27, Math.PI * 0.86, Math.PI * 0.14, false);
+  ctx.lineTo(79, 88);
+  ctx.lineTo(49, 88);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // 灯丝 + 高光
+  ctx.strokeStyle = 'rgba(168,96,8,.75)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(57, 68);
+  ctx.lineTo(57, 78);
+  ctx.moveTo(71, 68);
+  ctx.lineTo(71, 78);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  ctx.beginPath();
+  ctx.ellipse(55, 48, 7, 10, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  // 灯座
+  ctx.fillStyle = '#c98a1c';
+  ctx.strokeStyle = '#7d4d08';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(50, 88, 28, 12, 4);
+  ctx.fill();
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+  s.scale.set(0.9, 0.9, 1);
+  s.renderOrder = 6;
+  return s;
+}
+
 export class Stage {
   constructor(canvas, audio) {
     this.audio = audio;
@@ -62,6 +130,9 @@ export class Stage {
     this.scene.add(this.hero.root);
     this.fx = new Fx(this.scene);
     this.owl = buildOwl();
+    this.owlHint = makeOwlHintSprite();
+    this.owlHint.position.set(0, 1.55, 0);
+    this.owl.add(this.owlHint);
     this.scene.add(this.owl);
     this.islands = [];
     this.bridges = [];
@@ -165,10 +236,10 @@ export class Stage {
     this.bridges.push(bridge);
     this.bridge = bridge;
     this._addIsland(bridge.x1, bridge.x1 + ISLAND_W);
-    // 猫头鹰站到对岸
+    // 猫头鹰博士站在本岸桥头（缺口这一侧），点它就提示
     this.owl.visible = true;
-    this.owl.position.set(bridge.x1 + 1.5, 0, -1.2);
-    this.owl.rotation.y = -0.5;
+    this.owl.position.set(bridge.x0 - 1.7, 0, 2.15);
+    this.owl.rotation.y = 0.36;
     // 收集星星：缺口上方 + 桥尾
     this.fx.clearStars();
     bridge.gaps.forEach((g) => this.fx.spawnStar(new THREE.Vector3(g.x, 1.35, 0)));
@@ -314,14 +385,31 @@ export class Stage {
     return this.project(new THREE.Vector3(this.owl.position.x, 2.0, this.owl.position.z));
   }
 
+  /** 猫头鹰在屏幕上的外框（CSS 像素），用来避免情景句气泡盖住它 */
+  owlScreenRect() {
+    if (!this.owl.visible) return null;
+    const { x, z } = this.owl.position;
+    const lo = this.project(new THREE.Vector3(x, 0, z));
+    const hi = this.project(new THREE.Vector3(x, 1.95, z));
+    const side = this.project(new THREE.Vector3(x + 0.62, 0.9, z));
+    const side2 = this.project(new THREE.Vector3(x - 0.62, 0.9, z));
+    if (lo.visible === false || hi.visible === false) return null;
+    return {
+      left: Math.min(lo.x, hi.x, side.x, side2.x),
+      right: Math.max(lo.x, hi.x, side.x, side2.x),
+      top: Math.min(lo.y, hi.y),
+      bottom: Math.max(lo.y, hi.y),
+    };
+  }
+
   /** 鼠标是否落在猫头鹰身上（点它也能看线索） */
   pickOwl(clientX, clientY) {
     if (!this.owl.visible) return false;
     this.ndc.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
     this.raycaster.setFromCamera(this.ndc, this.camera);
-    const meshes = [];
-    this.owl.traverse((o) => { if (o.isMesh) meshes.push(o); });
-    return this.raycaster.intersectObjects(meshes, false).length > 0;
+    const objs = [];
+    this.owl.traverse((o) => { if (o.isMesh || o.isSprite) objs.push(o); });
+    return this.raycaster.intersectObjects(objs, false).length > 0;
   }
 
   setOwlHover(on) {
@@ -426,6 +514,13 @@ export class Stage {
       add(o.home.x - hw, o.home.y + hh, zf);
       add(o.home.x + hw, o.home.y - hh, zf);
     });
+    // 猫头鹰博士必须整个入画，否则点不到
+    if (this.owl.visible) {
+      const ox = this.owl.position.x, oz = this.owl.position.z;
+      add(ox - 0.5, 0, oz);
+      add(ox + 0.5, 0, oz);
+      add(ox, 1.85, oz);
+    }
 
     const padX = Math.max(24, vw * 0.025);
     const padY = 8;
@@ -571,6 +666,19 @@ export class Stage {
     const ob = this.owl.userData.body;
     ob.position.y = 0.5 + Math.abs(Math.sin(this.owlHop * Math.PI * 3)) * 0.35 * this.owlHop;
     ob.rotation.z = Math.sin(performance.now() / 700) * 0.06;
+    // 头顶提示灯泡：换算成屏幕上固定的像素高，远近处都是同样大小；呼吸 + 悬停时更亮
+    const hint = this.owlHint;
+    hint.visible = this.owl.visible;
+    if (hint.visible) {
+      const t = performance.now() / 1000;
+      const dist = this.camera.position.distanceTo(this.owl.position);
+      const perPx = (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * dist) / window.innerHeight;
+      const base = perPx * (window.innerWidth < 520 ? 30 : 38);
+      const k = 1 + Math.sin(t * 2.6) * 0.06 + this.owlHover * 0.14 + this.owlHop * 0.18;
+      hint.scale.set(base * k, base * k, 1);
+      hint.position.y = 1.66 + Math.sin(t * 1.9) * 0.04;
+      hint.material.opacity = 0.9 + this.owlHover * 0.1;
+    }
 
     this.bridges.forEach((b) => b.update(dt, this.camera));
     this.fx.update(dt);

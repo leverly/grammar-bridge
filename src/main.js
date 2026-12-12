@@ -227,7 +227,22 @@ function placeBubble() {
   }
   top = Math.min(Math.max(top, minTop), Math.max(minTop, vh - h - 8));
   // 左对齐到桥面句首，不再居中
-  const left = Math.round(Math.max(10, Math.min(vw - w - 10, anchored ? box.deck.left : (vw - w) / 2)));
+  let left = Math.round(Math.max(10, Math.min(vw - w - 10, anchored ? box.deck.left : (vw - w) / 2)));
+  // 猫头鹰博士就站在桥头，窄屏上气泡会盖住它：先往上让，让不开就整体右移
+  const owl = stage.owlScreenRect();
+  if (owl) {
+    const overlap = left < owl.right + 8 && left + w > owl.left - 8 && top < owl.bottom && top + h > owl.top - 8;
+    if (overlap) {
+      const up = Math.round(owl.top - BUBBLE_GAP - h);
+      if (up >= minTop) top = up;
+      else {
+        const right = Math.round(Math.min(vw - w - 10, owl.right + BUBBLE_GAP));
+        if (right > left) left = right;
+        else top = Math.max(minTop, Math.round(owl.top - BUBBLE_GAP - h));
+      }
+      top = Math.min(Math.max(top, minTop), Math.max(minTop, vh - h - 8));
+    }
+  }
   el.style.left = `${left}px`;
   el.style.top = `${Math.round(top)}px`;
   el.classList.toggle('docked', !anchored);
